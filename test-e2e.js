@@ -81,7 +81,7 @@ async function runTests() {
     assert(homeRes.status === 200, 'Homepage renders with status 200');
 
     const annRes = await request('GET', '/api/announcements/active');
-    assert(annRes.status === 200 && annRes.data.announcements.length >= 1, 'Active announcements endpoint returns announcements');
+    assert(annRes.status === 200 && Array.isArray(annRes.data.announcements), 'Active announcements endpoint returns valid list');
 
     // 2. Admin Authentication
     console.log('\n2. Testing Admin Login (Adhrit)...');
@@ -212,9 +212,30 @@ async function runTests() {
     const lbRes = await request('GET', '/api/leaderboard');
     assert(lbRes.status === 200 && Array.isArray(lbRes.data.leaderboard), 'Leaderboard endpoint returns ranked students with badges');
 
-    // 18. File Download & Upload Streamer Verification
+    // 18. File Download & Upload Streamer Verification (self-cleaning temporary upload)
     console.log('\n18. Testing File Download Attachment & Streamer...');
-    const dlRes = await request('GET', '/api/resources/740ca7af-6bd6-4df9-bdeb-7ff57b6ed833/download');
+    const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 300 144]/Parent 2 0 R/Resources<<>>>>endobj\nxref\n0 4\n0000000000 65535 f\n0000000010 00000 n\n0000000053 00000 n\n0000000102 00000 n\ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n178\n%%EOF');
+    const fd = new FormData();
+    fd.append('title', 'Temp E2E Download Test');
+    fd.append('description', 'Temporary upload for automated download verification.');
+    fd.append('grade', '8th Grade');
+    fd.append('category', 'Handwritten Notes');
+    fd.append('subject', 'Mathematics');
+    fd.append('chapter', 'Temp');
+    fd.append('topic', 'Temp');
+    fd.append('file', new Blob([pdfBytes], { type: 'application/pdf' }), 'temp_e2e_test.pdf');
+
+    const uploadResp = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: adminCookie },
+      body: fd,
+    });
+    const uploadJson = await uploadResp.json();
+    assert(uploadResp.status === 201 && uploadJson.resource?.id, 'Temporary test PDF upload succeeds');
+    const tempResource = uploadJson.resource;
+    createdResourceIds.push(tempResource.id);
+
+    const dlRes = await request('GET', `/api/resources/${tempResource.id}/download`);
     assert(
       dlRes.status === 200 &&
       dlRes.headers['content-disposition'] &&
@@ -222,12 +243,15 @@ async function runTests() {
       'Direct file download serves with Content-Disposition: attachment'
     );
 
-    const streamRes = await request('GET', '/uploads/1794995810477-test_math_notes.pdf');
+    const streamRes = await request('GET', tempResource.fileUrl);
     assert(
       streamRes.status === 200 &&
       streamRes.headers['content-type'] === 'application/pdf',
       'Dynamic upload streamer serves PDF with application/pdf Content-Type'
     );
+
+    const delRes = await request('DELETE', `/api/resources/${tempResource.id}`, null, { Cookie: adminCookie });
+    assert(delRes.status === 200, 'Temporary test resource deleted cleanly');
 
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
@@ -248,6 +272,7 @@ async function runTests() {
       const { PrismaClient } = require('@prisma/client');
       const p = new PrismaClient();
       if (createdResourceIds.length > 0) {
+        await p.activity.deleteMany({ where: { targetId: { in: createdResourceIds } } });
         await p.comment.deleteMany({ where: { resourceId: { in: createdResourceIds } } });
         await p.like.deleteMany({ where: { resourceId: { in: createdResourceIds } } });
         await p.bookmark.deleteMany({ where: { resourceId: { in: createdResourceIds } } });

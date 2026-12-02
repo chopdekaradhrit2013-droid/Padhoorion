@@ -1439,7 +1439,11 @@ export default function AdminDashboardPage() {
             </h3>
 
             <div className="space-y-3">
-              {announcementsList.map((ann) => (
+              {announcementsList.length === 0 ? (
+                <div className="p-8 text-center text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-xl">
+                  No announcements have been published yet.
+                </div>
+              ) : announcementsList.map((ann) => (
                 <div
                   key={ann.id}
                   className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-4"
