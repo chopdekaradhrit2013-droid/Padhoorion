@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUserFromRequest, unauthorizedResponse } from "@/lib/server-auth";
+import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
 import { GRADES, SUBJECTS } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
@@ -111,6 +111,41 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Create note request error:", error);
     return NextResponse.json({ error: "Failed to create note request" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const user = await getAuthUserFromRequest();
+    if (!user) return unauthorizedResponse();
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get("id");
+
+    if (!id) {
+      return NextResponse.json({ error: "Request ID is required." }, { status: 400 });
+    }
+
+    const noteRequest = await prisma.noteRequest.findUnique({
+      where: { id },
+    });
+
+    if (!noteRequest) {
+      return NextResponse.json({ error: "Note request not found." }, { status: 404 });
+    }
+
+    if (noteRequest.authorId !== user.id && user.role !== "ADMIN") {
+      return forbiddenResponse("You do not have permission to delete this note request.");
+    }
+
+    await prisma.noteRequest.delete({
+      where: { id },
+    });
+
+    return NextResponse.json({ message: "Note request deleted successfully." });
+  } catch (error) {
+    console.error("Delete note request error:", error);
+    return NextResponse.json({ error: "Failed to delete note request" }, { status: 500 });
   }
 }
 

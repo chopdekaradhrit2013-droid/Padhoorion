@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ShieldAlert,
@@ -34,7 +35,7 @@ export default function AdminDashboardPage() {
   const { user } = useAuth();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<"overview" | "active-users" | "all-users" | "reports" | "announcements" | "email">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "active-users" | "all-users" | "posts" | "reports" | "announcements" | "email">("overview");
   const [stats, setStats] = useState<any>(null);
 
   // Email settings state
@@ -64,6 +65,20 @@ export default function AdminDashboardPage() {
   // Delete User confirmation state
   const [deleteModalUser, setDeleteModalUser] = useState<any | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+
+  // All Posts / Content Management tab state (Admin can delete any post regardless of author)
+  const [postsSubTab, setPostsSubTab] = useState<"resources" | "requests">("resources");
+  const [postsList, setPostsList] = useState<any[]>([]);
+  const [noteRequestsList, setNoteRequestsList] = useState<any[]>([]);
+  const [postsSearch, setPostsSearch] = useState("");
+  const [postsLoading, setPostsLoading] = useState(false);
+  const [deleteModalPost, setDeleteModalPost] = useState<{
+    type: "resource" | "request";
+    id: string;
+    title: string;
+    authorName?: string;
+  } | null>(null);
+  const [deletePostSubmitting, setDeletePostSubmitting] = useState(false);
 
   // Reports tab state
   const [reportsList, setReportsList] = useState<any[]>([]);
@@ -173,6 +188,29 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const fetchAllPosts = async (search = postsSearch) => {
+    setPostsLoading(true);
+    try {
+      const q = encodeURIComponent(search.trim());
+      const [resNotes, resReqs] = await Promise.all([
+        fetch(`/api/resources?limit=100&search=${q}`),
+        fetch(`/api/requests?search=${q}`),
+      ]);
+      if (resNotes.ok) {
+        const data = await resNotes.json();
+        setPostsList(data.resources || []);
+      }
+      if (resReqs.ok) {
+        const data = await resReqs.json();
+        setNoteRequestsList(data.requests || []);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setPostsLoading(false);
+    }
+  };
+
   const fetchEmailSettings = async () => {
     try {
       const res = await fetch("/api/admin/email-settings");
@@ -260,11 +298,38 @@ export default function AdminDashboardPage() {
       fetchStats();
       if (activeTab === "active-users") fetchActiveUsers();
       if (activeTab === "all-users") fetchAllUsers(allUserFilter, allUserSearch);
+      if (activeTab === "posts") fetchAllPosts(postsSearch);
       if (activeTab === "reports") fetchReports();
       if (activeTab === "announcements") fetchAnnouncements();
       if (activeTab === "email") fetchEmailSettings();
     }
   }, [user, activeTab, allUserFilter]);
+
+  const handleDeleteAnyPost = async () => {
+    if (!deleteModalPost) return;
+    setDeletePostSubmitting(true);
+    try {
+      const endpoint =
+        deleteModalPost.type === "resource"
+          ? `/api/resources/${deleteModalPost.id}`
+          : `/api/requests?id=${deleteModalPost.id}`;
+      const res = await fetch(endpoint, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete post.");
+      }
+      setFeedbackMessage(
+        `${deleteModalPost.type === "resource" ? "Study post" : "Note request"} "${deleteModalPost.title}" has been permanently deleted.`
+      );
+      setDeleteModalPost(null);
+      await Promise.all([fetchAllPosts(postsSearch), fetchStats()]);
+      setTimeout(() => setFeedbackMessage(null), 4000);
+    } catch (err: any) {
+      alert(err.message || "Failed to delete post.");
+    } finally {
+      setDeletePostSubmitting(false);
+    }
+  };
 
   const handleDeleteUser = async () => {
     if (!deleteModalUser) return;
@@ -633,6 +698,21 @@ export default function AdminDashboardPage() {
           )}
 
           <button
+            onClick={() => {
+              setActiveTab("posts");
+              fetchAllPosts(postsSearch);
+            }}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === "posts"
+                ? "bg-indigo-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>All Posts ({stats?.totalResources || 0})</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab("reports")}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
               activeTab === "reports"
@@ -739,11 +819,20 @@ export default function AdminDashboardPage() {
               </div>
             </button>
 
-            <div className="p-4 bg-white border border-slate-200 rounded-xl shadow-xs">
+            <button
+              onClick={() => {
+                setActiveTab("posts");
+                fetchAllPosts(postsSearch);
+              }}
+              className="p-4 bg-white hover:bg-indigo-50/40 border border-slate-200 hover:border-indigo-400 rounded-xl shadow-xs text-left transition-all group"
+            >
               <span className="text-xs text-slate-400 uppercase font-bold">Total Resources</span>
               <div className="text-2xl font-extrabold text-indigo-600 mt-1">{stats.totalResources}</div>
-              <div className="text-[11px] text-slate-400 mt-1 font-sans">{stats.totalComments} comments</div>
-            </div>
+              <div className="text-[11px] text-indigo-700 font-semibold mt-1 flex items-center gap-1 group-hover:underline">
+                <span>Manage All Posts ({stats.totalComments} comments)</span>
+                <span>&rarr;</span>
+              </div>
+            </button>
           </div>
 
           <div className="p-6 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-2">
@@ -1223,6 +1312,204 @@ export default function AdminDashboardPage() {
               </table>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TAB: ALL POSTS & CONTENT MODERATION */}
+      {activeTab === "posts" && (
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xl p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-extrabold text-lg text-slate-900">
+                All Community Posts & Doubt Requests
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                As Administrator, you can inspect and permanently delete any post or request from any user.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setPostsSubTab("resources")}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                  postsSubTab === "resources"
+                    ? "bg-indigo-600 text-white shadow-xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Study Notes ({postsList.length})
+              </button>
+              <button
+                onClick={() => setPostsSubTab("requests")}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
+                  postsSubTab === "requests"
+                    ? "bg-[#c96442] text-white shadow-xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                Note Requests ({noteRequestsList.length})
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={postsSearch}
+                onChange={(e) => setPostsSearch(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && fetchAllPosts(postsSearch)}
+                placeholder="Search posts by title, subject, chapter, or student username..."
+                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              />
+            </div>
+            <button
+              onClick={() => fetchAllPosts(postsSearch)}
+              className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition"
+            >
+              Search
+            </button>
+          </div>
+
+          {postsLoading ? (
+            <div className="p-8 text-center text-xs text-slate-500">Loading community posts...</div>
+          ) : postsSubTab === "resources" ? (
+            postsList.length > 0 ? (
+              <div className="space-y-3">
+                {postsList.map((post) => (
+                  <div
+                    key={post.id}
+                    className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/resource/${post.id}`}
+                          className="font-bold text-sm text-slate-900 hover:text-indigo-600 truncate"
+                        >
+                          {post.title}
+                        </Link>
+                        <GradeTag grade={post.grade} size="sm" />
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          {post.subject}
+                        </span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-white text-slate-600 border border-slate-200">
+                          {post.category}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 line-clamp-1 font-sans">
+                        {post.description}
+                      </p>
+                      <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3">
+                        <span>
+                          Author: <strong className="text-slate-700">{post.author?.username}</strong> [{post.author?.grade}]
+                        </span>
+                        <span>•</span>
+                        <span>{post.downloadsCount ?? 0} downloads</span>
+                        <span>•</span>
+                        <span>{post._count?.comments ?? 0} comments</span>
+                        <span>•</span>
+                        <span suppressHydrationWarning>{formatTimeAgo(post.createdAt)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Link
+                        href={`/resource/${post.id}`}
+                        className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold transition"
+                      >
+                        View Post
+                      </Link>
+                      <button
+                        onClick={() =>
+                          setDeleteModalPost({
+                            type: "resource",
+                            id: post.id,
+                            title: post.title,
+                            authorName: post.author?.username,
+                          })
+                        }
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs transition"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Post</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-8 text-center text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-xl">
+                No study posts found.
+              </div>
+            )
+          ) : noteRequestsList.length > 0 ? (
+            <div className="space-y-3">
+              {noteRequestsList.map((reqPost) => (
+                <div
+                  key={reqPost.id}
+                  className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm text-slate-900">
+                        {reqPost.title}
+                      </span>
+                      <GradeTag grade={reqPost.grade} size="sm" />
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        {reqPost.status}
+                      </span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-white text-slate-600 border border-slate-200">
+                        {reqPost.subject}
+                      </span>
+                    </div>
+                    {reqPost.description && (
+                      <p className="text-xs text-slate-600 line-clamp-1 font-sans">
+                        {reqPost.description}
+                      </p>
+                    )}
+                    <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3">
+                      <span>
+                        Requested by: <strong className="text-slate-700">{reqPost.author?.username}</strong> [{reqPost.author?.grade}]
+                      </span>
+                      <span>•</span>
+                      <span>{reqPost.responses?.length ?? 0} replies</span>
+                      <span>•</span>
+                      <span suppressHydrationWarning>{formatTimeAgo(reqPost.createdAt)}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Link
+                      href="/requests"
+                      className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold transition"
+                    >
+                      Open Hub
+                    </Link>
+                    <button
+                      onClick={() =>
+                        setDeleteModalPost({
+                          type: "request",
+                          id: reqPost.id,
+                          title: reqPost.title,
+                          authorName: reqPost.author?.username,
+                        })
+                      }
+                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center gap-1 shadow-xs transition"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Request</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-8 text-center text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-xl">
+              No note requests found.
+            </div>
+          )}
         </div>
       )}
 
@@ -1988,6 +2275,66 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Permanent Delete Post Confirmation */}
+      {deleteModalPost && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border-2 border-rose-200 rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-scale-up">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2.5 bg-rose-100 text-rose-700 rounded-xl shadow-xs">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900">
+                    Delete Community Post
+                  </h3>
+                  <p className="text-xs text-rose-600 font-bold">
+                    Administrator Moderation Action
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setDeleteModalPost(null)}
+                className="text-stone-400 hover:text-stone-700 text-lg font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-2 leading-relaxed">
+              <p>
+                Are you sure you want to permanently delete{" "}
+                <strong>{deleteModalPost.title}</strong>
+                {deleteModalPost.authorName ? ` (posted by ${deleteModalPost.authorName})` : ""}?
+              </p>
+              <p className="font-medium text-[11px] text-rose-700">
+                This removes the post, attached file, comments/replies, and likes permanently.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeleteModalPost(null)}
+                disabled={deletePostSubmitting}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteAnyPost}
+                disabled={deletePostSubmitting}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/20 disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{deletePostSubmitting ? "Deleting..." : "Delete Permanently"}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -149,6 +149,10 @@ export async function DELETE(
       }
     }
 
+    await prisma.activity.deleteMany({
+      where: { targetId: id },
+    });
+
     await prisma.resource.delete({
       where: { id },
     });

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   FileText,
   Image as ImageIcon,
@@ -11,6 +12,7 @@ import {
   Bookmark,
   Share2,
   Check,
+  Trash2,
 } from "lucide-react";
 import { AuthorIdentity } from "./AuthorIdentity";
 import { formatTimeAgo } from "@/lib/utils";
@@ -54,11 +56,16 @@ interface ResourceCardProps {
 
 export function ResourceCard({ resource }: ResourceCardProps) {
   const { user } = useAuth();
+  const router = useRouter();
   const [likesCount, setLikesCount] = useState(resource._count?.likes ?? 0);
   const [isLiked, setIsLiked] = useState(false);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [isDeleted, setIsDeleted] = useState(false);
+
+  const canDelete = Boolean(user && (user.role === "ADMIN" || user.id === resource.author?.id));
 
   const isPdf = resource.fileType?.includes("pdf") || resource.fileName?.endsWith(".pdf");
 
@@ -122,6 +129,30 @@ export function ResourceCard({ resource }: ResourceCardProps) {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
+  const handleDelete = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!confirm(`Are you sure you want to delete "${resource.title}"?`)) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/resources/${resource.id}`, { method: "DELETE" });
+      if (res.ok) {
+        setIsDeleted(true);
+        router.refresh();
+      } else {
+        const data = await res.json();
+        alert(data.error || "Failed to delete post.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Error deleting post.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (isDeleted) return null;
 
   return (
     <div className="group bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-800 hover:border-[#c96442] dark:hover:border-[#c96442] rounded-xl shadow-xs hover:shadow-lg transition-all duration-200 flex flex-col justify-between overflow-hidden">
@@ -229,6 +260,17 @@ export function ResourceCard({ resource }: ResourceCardProps) {
           >
             <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? "fill-current text-indigo-600" : ""}`} />
           </button>
+
+          {canDelete && (
+            <button
+              onClick={handleDelete}
+              disabled={deleting}
+              className="p-1.5 rounded-md hover:bg-rose-100 text-rose-500 hover:text-rose-700 transition-colors disabled:opacity-50"
+              title={user?.role === "ADMIN" && user.id !== resource.author?.id ? "Admin: Delete Post" : "Delete Post"}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             onClick={handleDownload}

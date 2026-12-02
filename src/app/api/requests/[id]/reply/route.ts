@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthUserFromRequest, unauthorizedResponse } from "@/lib/server-auth";
+import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +70,44 @@ export async function POST(
   } catch (error) {
     console.error("Reply to request error:", error);
     return NextResponse.json({ error: "Failed to post reply" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const user = await getAuthUserFromRequest();
+    if (!user) return unauthorizedResponse();
+
+    const { searchParams } = new URL(request.url);
+    const replyId = searchParams.get("replyId");
+
+    if (!replyId) {
+      return NextResponse.json({ error: "Reply ID is required." }, { status: 400 });
+    }
+
+    const reply = await prisma.noteRequestResponse.findUnique({
+      where: { id: replyId },
+    });
+
+    if (!reply || reply.requestId !== params.id) {
+      return NextResponse.json({ error: "Reply not found." }, { status: 404 });
+    }
+
+    if (reply.authorId !== user.id && user.role !== "ADMIN") {
+      return forbiddenResponse("You do not have permission to delete this reply.");
+    }
+
+    await prisma.noteRequestResponse.delete({
+      where: { id: replyId },
+    });
+
+    return NextResponse.json({ message: "Reply deleted successfully." });
+  } catch (error) {
+    console.error("Delete request reply error:", error);
+    return NextResponse.json({ error: "Failed to delete reply" }, { status: 500 });
   }
 }
 

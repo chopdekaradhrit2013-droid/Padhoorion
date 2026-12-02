@@ -253,6 +253,82 @@ async function runTests() {
     const delRes = await request('DELETE', `/api/resources/${tempResource.id}`, null, { Cookie: adminCookie });
     assert(delRes.status === 200, 'Temporary test resource deleted cleanly');
 
+    // 19. Admin Cross-User Post Deletion Power (Study Notes, Note Requests, Replies)
+    console.log('\n19. Testing Admin Power to Delete Any User Post...');
+    const studentBName = `studentB_${Date.now().toString().slice(-4)}`;
+    const studentBEmail = `${studentBName}@gmail.com`;
+    const regB = await request('POST', '/api/auth/register', {
+      username: studentBName,
+      email: studentBEmail,
+      password: 'StudentPass@123',
+      confirmPassword: 'StudentPass@123',
+      grade: '8th Grade',
+    });
+    assert(regB.status === 201, 'Second student registered for ownership test');
+    createdUserIds.push(regB.data.user.id);
+    const studentBCookie = parseCookies(regB);
+
+    const studentCName = `studentC_${Date.now().toString().slice(-4)}`;
+    const regC = await request('POST', '/api/auth/register', {
+      username: studentCName,
+      email: `${studentCName}@gmail.com`,
+      password: 'StudentPass@123',
+      confirmPassword: 'StudentPass@123',
+      grade: '8th Grade',
+    });
+    createdUserIds.push(regC.data.user.id);
+    const studentCCookie = parseCookies(regC);
+
+    // Student B uploads a resource & posts a note request
+    const fdB = new FormData();
+    fdB.append('title', 'Student B Note Post');
+    fdB.append('description', 'Posted by Student B for admin deletion verification.');
+    fdB.append('grade', '8th Grade');
+    fdB.append('category', 'Handwritten Notes');
+    fdB.append('subject', 'Science');
+    fdB.append('chapter', 'Ch 2');
+    fdB.append('topic', 'Cells');
+    fdB.append('file', new Blob([pdfBytes], { type: 'application/pdf' }), 'student_b_note.pdf');
+
+    const uploadBResp = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdB,
+    });
+    const uploadBJson = await uploadBResp.json();
+    assert(uploadBResp.status === 201 && uploadBJson.resource?.id, 'Student B uploaded a study post');
+    const studentBResId = uploadBJson.resource.id;
+    createdResourceIds.push(studentBResId);
+
+    const reqCreateB = await request('POST', '/api/requests', {
+      title: 'Student B Note Request',
+      description: 'Looking for chapter 2 notes',
+      grade: '8th Grade',
+      subject: 'Science',
+    }, { Cookie: studentBCookie });
+    assert(reqCreateB.status === 201 && reqCreateB.data.request?.id, 'Student B created a note request');
+    const studentBReqId = reqCreateB.data.request.id;
+
+    const replyB = await request('POST', `/api/requests/${studentBReqId}/reply`, {
+      content: 'Student B reply content',
+    }, { Cookie: studentBCookie });
+    assert(replyB.status === 200 && replyB.data.reply?.id, 'Student B replied on request');
+    const studentBReplyId = replyB.data.reply.id;
+
+    // Student C CANNOT delete Student B's posts
+    const forbiddenResDel = await request('DELETE', `/api/resources/${studentBResId}`, null, { Cookie: studentCCookie });
+    assert(forbiddenResDel.status === 403, 'Non-author student is blocked (403) from deleting another student post');
+    const forbiddenReqDel = await request('DELETE', `/api/requests?id=${studentBReqId}`, null, { Cookie: studentCCookie });
+    assert(forbiddenReqDel.status === 403, 'Non-author student is blocked (403) from deleting another student request');
+
+    // Admin CAN delete Student B's reply, request, and study post even though they don't belong to Admin
+    const adminDelReply = await request('DELETE', `/api/requests/${studentBReqId}/reply?replyId=${studentBReplyId}`, null, { Cookie: adminCookie });
+    assert(adminDelReply.status === 200, 'Admin deletes another student request reply (200 OK)');
+    const adminDelReq = await request('DELETE', `/api/requests?id=${studentBReqId}`, null, { Cookie: adminCookie });
+    assert(adminDelReq.status === 200, 'Admin deletes another student note request (200 OK)');
+    const adminDelRes = await request('DELETE', `/api/resources/${studentBResId}`, null, { Cookie: adminCookie });
+    assert(adminDelRes.status === 200, 'Admin deletes another student study post (200 OK)');
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');
