@@ -395,7 +395,7 @@ export default function ResourceDetailPage() {
           </div>
 
           <NoteReaderViewer
-            fileUrl={resource.fileUrl}
+            fileUrl={`/api/resources/${resource.id}/file`}
             fileName={resource.fileName}
             title={resource.title}
             fileType={resource.fileType}

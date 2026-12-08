@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const search = searchParams.get("search");
     const authorId = searchParams.get("authorId");
     const sortBy = searchParams.get("sortBy") || "newest"; // "newest", "likes", "downloads"
-    const limit = parseInt(searchParams.get("limit") || "50", 10);
+    const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "50", 10) || 50, 1), 100);
 
     const where: any = {};
 
@@ -56,12 +56,28 @@ export async function GET(request: Request) {
       where,
       orderBy,
       take: limit,
-      include: {
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        grade: true,
+        category: true,
+        subject: true,
+        chapter: true,
+        topic: true,
+        fileName: true,
+        fileType: true,
+        fileSize: true,
+        tags: true,
+        viewsCount: true,
+        downloadsCount: true,
+        createdAt: true,
+        authorGradeAtPublish: true,
         author: {
           select: {
             id: true,
             username: true,
-            grade: true, // User's current grade
+            grade: true,
             avatarUrl: true,
           },
         },

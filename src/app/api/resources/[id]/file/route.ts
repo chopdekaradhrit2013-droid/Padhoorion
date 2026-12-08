@@ -3,13 +3,19 @@ import { prisma } from "@/lib/prisma";
 import fs from "fs/promises";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+
 function getDataUrlPayload(dataUrl: string) {
-  const match = dataUrl.match(/^data:([^;]+);base64,(.*)$/i);
-  if (!match) return null;
+  const commaIdx = dataUrl.indexOf(",");
+  if (commaIdx === -1) return null;
+
+  const header = dataUrl.slice(0, commaIdx);
+  const base64Body = dataUrl.slice(commaIdx + 1);
+  const mimeMatch = header.match(/^data:([^;]+);base64$/i);
 
   return {
-    contentType: match[1] || "application/octet-stream",
-    buffer: Buffer.from(match[2], "base64"),
+    contentType: mimeMatch?.[1] || "application/octet-stream",
+    buffer: Buffer.from(base64Body, "base64"),
   };
 }
 
@@ -47,8 +53,16 @@ export async function GET(
       fileBuffer = payload.buffer;
       contentType = payload.contentType;
     } else if (resource.fileUrl.startsWith("/uploads/")) {
-      const filePath = path.join(process.cwd(), "public", resource.fileUrl);
-      fileBuffer = await fs.readFile(filePath);
+      const safeName = path.basename(resource.fileUrl);
+      const filePath = path.join(process.cwd(), "public", "uploads", safeName);
+      try {
+        fileBuffer = await fs.readFile(filePath);
+      } catch {
+        return NextResponse.json(
+          { error: "Uploaded file was not found on server storage." },
+          { status: 404 }
+        );
+      }
     } else if (/^https?:\/\//i.test(resource.fileUrl)) {
       const response = await fetch(resource.fileUrl);
       if (!response.ok) {

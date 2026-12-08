@@ -329,6 +329,83 @@ async function runTests() {
     const adminDelRes = await request('DELETE', `/api/resources/${studentBResId}`, null, { Cookie: adminCookie });
     assert(adminDelRes.status === 200, 'Admin deletes another student study post (200 OK)');
 
+    // 20. Full Website Corner Verification (MIME fallback, Image upload, Social, Search, Pages)
+    console.log('\n20. Testing Every Website Corner (Uploads, Reader File Stream, Social, Search, Pages)...');
+    // Upload PDF with application/octet-stream (browser fallback)
+    const fdOctet = new FormData();
+    fdOctet.append('title', 'Octet MIME PDF Test');
+    fdOctet.append('description', 'Testing extension MIME fallback');
+    fdOctet.append('grade', '9th Grade');
+    fdOctet.append('category', 'Worksheet');
+    fdOctet.append('subject', 'Mathematics');
+    fdOctet.append('chapter', 'Ch 1');
+    fdOctet.append('topic', 'Polynomials');
+    fdOctet.append('file', new Blob([pdfBytes], { type: 'application/octet-stream' }), 'fallback_test.pdf');
+
+    const uploadOctet = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdOctet,
+    });
+    const uploadOctetJson = await uploadOctet.json();
+    assert(uploadOctet.status === 201 && uploadOctetJson.resource?.fileType === 'application/pdf', 'PDF upload with generic octet-stream MIME resolves to application/pdf');
+    const octetId = uploadOctetJson.resource.id;
+    createdResourceIds.push(octetId);
+
+    // Verify /api/resources list omits bulky fileUrl & /api/resources/[id] points to /file
+    const listRes = await request('GET', '/api/resources?grade=9th%20Grade&search=Octet');
+    assert(listRes.status === 200 && listRes.data.resources.length === 1 && listRes.data.resources[0].fileUrl === undefined, 'Resource list omits raw fileUrl payload');
+
+    const detailRes = await request('GET', `/api/resources/${octetId}`, null, { Cookie: studentCCookie });
+    assert(detailRes.status === 200 && detailRes.data.resource.fileUrl === `/api/resources/${octetId}/file`, 'Resource detail returns streaming /file URL');
+
+    const fileStream = await request('GET', `/api/resources/${octetId}/file`);
+    assert(fileStream.status === 200 && fileStream.headers['content-type'] === 'application/pdf', 'Reader /file endpoint serves application/pdf cleanly');
+
+    const badDownload = await request('GET', '/api/resources/nonexistent-id-999/download');
+    assert(badDownload.status === 404, 'Non-existent download cleanly returns 404 instead of 500');
+
+    // Like, Bookmark, Comment, Reply
+    const likeRes = await request('POST', `/api/resources/${octetId}/like`, {}, { Cookie: studentCCookie });
+    assert(likeRes.status === 200 && likeRes.data.liked === true, 'Like toggle works cleanly');
+    const bmRes = await request('POST', `/api/resources/${octetId}/bookmark`, {}, { Cookie: studentCCookie });
+    assert(bmRes.status === 200 && bmRes.data.bookmarked === true, 'Bookmark toggle works cleanly');
+    const getBm = await request('GET', '/api/bookmarks', null, { Cookie: studentCCookie });
+    assert(getBm.status === 200 && getBm.data.resources.some(r => r.id === octetId), 'Bookmarks list returns saved resource');
+
+    const commentRes = await request('POST', '/api/comments', { content: 'Great notes!', resourceId: octetId }, { Cookie: studentCCookie });
+    assert(commentRes.status === 201 && commentRes.data.comment?.id, 'Comment creation works cleanly');
+    const delComment = await request('DELETE', `/api/comments?id=${commentRes.data.comment.id}`, null, { Cookie: adminCookie });
+    assert(delComment.status === 200, 'Admin deletes student comment cleanly');
+
+    // Search & Profile & Admin Overview
+    const userSearch = await request('GET', `/api/users/search?q=${encodeURIComponent(studentBName)}`, null, { Cookie: studentCCookie });
+    assert(userSearch.status === 200 && userSearch.data.users.length >= 1, 'User search endpoint works cleanly');
+    const profileRes = await request('GET', `/api/users/profile?username=${encodeURIComponent(studentBName)}`, null, { Cookie: studentCCookie });
+    assert(profileRes.status === 200 && profileRes.data.user?.username === studentBName, 'User profile endpoint returns stats & badges');
+    const overviewRes = await request('GET', '/api/admin/overview', null, { Cookie: adminCookie });
+    assert(overviewRes.status === 200 && typeof overviewRes.data.stats?.totalResources === 'number', 'Admin overview stats return cleanly');
+
+    // Clean up octet resource via API
+    await request('DELETE', `/api/resources/${octetId}`, null, { Cookie: adminCookie });
+
+    // Verify all major frontend routes return HTTP 200
+    const routesToCheck = [
+      '/', '/landing', '/login', '/register', '/forgot-password',
+      '/grades', '/grades/8th%20Grade', '/grades/8th%20Grade/handwritten-notes',
+      '/requests', '/leaderboard', '/upload', '/search',
+      '/bookmarks', '/my-uploads', '/notifications', '/settings', '/admin',
+    ];
+    let allRoutesOk = true;
+    for (const r of routesToCheck) {
+      const pageRes = await request('GET', r, null, { Cookie: adminCookie });
+      if (pageRes.status !== 200) {
+        console.error(`Route failed: ${r} -> HTTP ${pageRes.status}`);
+        allRoutesOk = false;
+      }
+    }
+    assert(allRoutesOk, `All ${routesToCheck.length} web routes render cleanly with HTTP 200`);
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

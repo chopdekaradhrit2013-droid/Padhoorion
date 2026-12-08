@@ -17,7 +17,7 @@ import { GradeTag } from "@/components/GradeTag";
 import { UserAvatar } from "@/components/UserAvatar";
 
 export default function SettingsPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
   const router = useRouter();
 
   const [selectedGrade, setSelectedGrade] = useState<GradeType>("7th Grade");
@@ -37,6 +37,14 @@ export default function SettingsPage() {
       setAvatarUrl(user.avatarUrl || "");
     }
   }, [user]);
+
+  if (authLoading) {
+    return (
+      <div className="p-12 text-center text-sm text-slate-500 font-medium">
+        Loading your settings...
+      </div>
+    );
+  }
 
   if (!user) {
     return (

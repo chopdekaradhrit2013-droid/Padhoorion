@@ -16,7 +16,25 @@ export async function GET(
 
     const resource = await prisma.resource.findUnique({
       where: { id },
-      include: {
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        grade: true,
+        category: true,
+        subject: true,
+        chapter: true,
+        topic: true,
+        fileName: true,
+        fileType: true,
+        fileSize: true,
+        tags: true,
+        authorId: true,
+        authorGradeAtPublish: true,
+        viewsCount: true,
+        downloadsCount: true,
+        createdAt: true,
+        updatedAt: true,
         author: {
           select: {
             id: true,
@@ -104,7 +122,10 @@ export async function GET(
     }
 
     return NextResponse.json({
-      resource,
+      resource: {
+        ...resource,
+        fileUrl: `/api/resources/${resource.id}/file`,
+      },
       isLiked,
       isBookmarked,
     });

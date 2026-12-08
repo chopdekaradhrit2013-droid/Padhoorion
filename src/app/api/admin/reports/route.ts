@@ -27,7 +27,6 @@ export async function GET() {
             grade: true,
             category: true,
             subject: true,
-            fileUrl: true,
             author: {
               select: {
                 id: true,

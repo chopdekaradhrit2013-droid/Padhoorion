@@ -40,7 +40,22 @@ export default async function HomePage() {
     prisma.resource.findMany({
       orderBy: { createdAt: "desc" },
       take: 6,
-      include: {
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        grade: true,
+        category: true,
+        subject: true,
+        chapter: true,
+        topic: true,
+        fileName: true,
+        fileType: true,
+        fileSize: true,
+        viewsCount: true,
+        downloadsCount: true,
+        createdAt: true,
+        authorGradeAtPublish: true,
         author: {
           select: {
             id: true,
@@ -61,7 +76,22 @@ export default async function HomePage() {
     prisma.resource.findMany({
       orderBy: { downloadsCount: "desc" },
       take: 6,
-      include: {
+      select: {
+        id: true,
+        title: true,
+        description: true,
+        grade: true,
+        category: true,
+        subject: true,
+        chapter: true,
+        topic: true,
+        fileName: true,
+        fileType: true,
+        fileSize: true,
+        viewsCount: true,
+        downloadsCount: true,
+        createdAt: true,
+        authorGradeAtPublish: true,
         author: {
           select: {
             id: true,

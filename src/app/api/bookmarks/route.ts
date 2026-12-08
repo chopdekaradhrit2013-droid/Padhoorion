@@ -16,7 +16,22 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       include: {
         resource: {
-          include: {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            grade: true,
+            category: true,
+            subject: true,
+            chapter: true,
+            topic: true,
+            fileName: true,
+            fileType: true,
+            fileSize: true,
+            viewsCount: true,
+            downloadsCount: true,
+            createdAt: true,
+            authorGradeAtPublish: true,
             author: {
               select: {
                 id: true,

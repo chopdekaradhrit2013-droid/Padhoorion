@@ -26,7 +26,7 @@ export default function GradeCategoryPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function load() {
+    const timer = setTimeout(async () => {
       setLoading(true);
       try {
         const p = new URLSearchParams();
@@ -46,9 +46,10 @@ export default function GradeCategoryPage() {
       } finally {
         setLoading(false);
       }
-    }
-    load();
-  }, [grade, categoryName, selectedSubject, sortBy]);
+    }, search.trim() ? 250 : 0);
+
+    return () => clearTimeout(timer);
+  }, [grade, categoryName, selectedSubject, sortBy, search]);
 
   return (
     <div className="space-y-6 animate-fade-in">

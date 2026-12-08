@@ -32,7 +32,7 @@ import { GradeTag } from "@/components/GradeTag";
 import { formatTimeAgo } from "@/lib/utils";
 
 export default function AdminDashboardPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState<"overview" | "active-users" | "all-users" | "posts" | "reports" | "announcements" | "email">("overview");
@@ -114,10 +114,10 @@ export default function AdminDashboardPage() {
   const [unbanSubmitting, setUnbanSubmitting] = useState(false);
 
   useEffect(() => {
-    if (user && user.role !== "ADMIN") {
+    if (!authLoading && user && user.role !== "ADMIN") {
       router.push("/");
     }
-  }, [user]);
+  }, [user, authLoading]);
 
   const fetchStats = async () => {
     try {
@@ -611,6 +611,14 @@ export default function AdminDashboardPage() {
       console.error(e);
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="p-12 text-center text-sm text-slate-500 font-medium">
+        Loading Administrator Console...
+      </div>
+    );
+  }
 
   if (!user || user.role !== "ADMIN") {
     return (
@@ -1564,7 +1572,7 @@ export default function AdminDashboardPage() {
                       <p className="text-slate-500">Author: {rep.resource.author?.username} [{rep.resource.author?.grade}]</p>
                       <div className="pt-2 flex items-center gap-2">
                         <a
-                          href={rep.resource.fileUrl}
+                          href={`/api/resources/${rep.resource.id}/file`}
                           target="_blank"
                           rel="noreferrer"
                           className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg text-[11px] font-semibold text-slate-700"

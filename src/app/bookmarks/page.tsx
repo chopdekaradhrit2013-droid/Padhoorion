@@ -8,12 +8,13 @@ import { useAuth } from "@/context/AuthContext";
 import { ResourceCard } from "@/components/ResourceCard";
 
 export default function BookmarksPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const [resources, setResources] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (authLoading) return;
     async function load() {
       if (!user) {
         router.push("/login?redirect=/bookmarks");
@@ -32,7 +33,7 @@ export default function BookmarksPage() {
       }
     }
     load();
-  }, [user]);
+  }, [user, authLoading]);
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto animate-fade-in">

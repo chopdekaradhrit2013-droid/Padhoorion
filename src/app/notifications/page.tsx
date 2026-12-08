@@ -19,7 +19,7 @@ import { AuthorIdentity } from "@/components/AuthorIdentity";
 import { formatTimeAgo } from "@/lib/utils";
 
 export default function NotificationsPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
   const router = useRouter();
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,12 +40,13 @@ export default function NotificationsPage() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       router.push("/login?redirect=/notifications");
       return;
     }
     fetchNotifications();
-  }, [user]);
+  }, [user, authLoading]);
 
   const handleMarkAllRead = async () => {
     try {

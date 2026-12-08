@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -10,33 +10,91 @@ import {
   CheckCircle,
   ArrowLeft,
   X,
+  Lock,
 } from "lucide-react";
 import { GRADES, CATEGORIES, SUBJECTS, GradeType, CategoryType, SubjectType } from "@/lib/constants";
 import { useAuth } from "@/context/AuthContext";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 
+const ALLOWED_EXT_REGEX = /\.(pdf|png|jpe?g|webp|svg)$/i;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+
 function UploadContent() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const defaultGrade = (searchParams.get("grade") as GradeType) || (user?.grade as GradeType) || "7th Grade";
-  const defaultCategory = (searchParams.get("category") as CategoryType) || "Handwritten Notes";
+  const paramGrade = searchParams.get("grade") as GradeType | null;
+  const paramCategory = searchParams.get("category") as CategoryType | null;
+
+  const initialGrade: GradeType =
+    paramGrade && GRADES.includes(paramGrade) ? paramGrade : "8th Grade";
+  const initialCategory: CategoryType =
+    paramCategory && CATEGORIES.some((c) => c.name === paramCategory)
+      ? paramCategory
+      : "Handwritten Notes";
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [grade, setGrade] = useState<GradeType>(defaultGrade);
-  const [category, setCategory] = useState<CategoryType>(defaultCategory);
+  const [grade, setGrade] = useState<GradeType>(initialGrade);
+  const [category, setCategory] = useState<CategoryType>(initialCategory);
   const [subject, setSubject] = useState<SubjectType>("Mathematics");
   const [chapter, setChapter] = useState("");
   const [topic, setTopic] = useState("");
   const [tags, setTags] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  // Sync default grade once user finishes loading if URL didn't specify one
+  useEffect(() => {
+    if (!paramGrade && user?.grade && GRADES.includes(user.grade as GradeType)) {
+      setGrade(user.grade as GradeType);
+    }
+  }, [user, paramGrade]);
+
+  const validateAndAttachFile = (selected: File | null) => {
+    setError(null);
+    if (!selected) {
+      setFile(null);
+      return;
+    }
+
+    if (selected.size === 0) {
+      setError("The selected file is empty (0 bytes). Please choose a valid PDF or image.");
+      return;
+    }
+
+    if (selected.size > MAX_UPLOAD_BYTES) {
+      setError("File exceeds the 25 MB maximum upload limit.");
+      return;
+    }
+
+    const isValidExt = ALLOWED_EXT_REGEX.test(selected.name);
+    const isValidMime =
+      selected.type === "application/pdf" ||
+      selected.type === "application/x-pdf" ||
+      selected.type.startsWith("image/");
+
+    if (!isValidExt && !isValidMime) {
+      setError("Unsupported file type. Please attach a PDF, PNG, JPG, WEBP, or SVG file.");
+      return;
+    }
+
+    setFile(selected);
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const droppedFile = e.dataTransfer.files?.[0] || null;
+    validateAndAttachFile(droppedFile);
+  };
 
   const handlePreSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,16 +106,15 @@ function UploadContent() {
     }
 
     if (!title.trim() || !description.trim() || !chapter.trim() || !topic.trim()) {
-      setError("Please fill in all required text fields.");
+      setError("Please fill in all required text fields (title, chapter, topic, and description).");
       return;
     }
 
     if (!file) {
-      setError("Please attach a valid document (PDF) or image file.");
+      setError("Please attach a PDF document or image file before continuing.");
       return;
     }
 
-    // MANDATORY confirmation modal before publishing
     setShowConfirmModal(true);
   };
 
@@ -83,9 +140,25 @@ function UploadContent() {
         body: formData,
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+
       if (!res.ok) {
-        throw new Error(data.error || "Failed to publish resource.");
+        if (res.status === 413) {
+          throw new Error(
+            "File is too large for serverless hosting (max ~4 MB on cloud deployments). Please compress your PDF/image and try again."
+          );
+        }
+        if (res.status === 401) {
+          router.push("/login?redirect=/upload");
+          throw new Error("Your session expired. Please log in again.");
+        }
+        throw new Error(data.error || `Upload failed (HTTP ${res.status}). Please try again.`);
       }
 
       setSuccess(true);
@@ -93,14 +166,50 @@ function UploadContent() {
 
       setTimeout(() => {
         router.push(`/resource/${data.resource.id}`);
-      }, 1200);
+      }, 900);
     } catch (err: any) {
-      setError(err.message || "Failed to publish resource.");
+      setError(err.message || "Failed to publish resource. Please try again.");
       setShowConfirmModal(false);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="p-12 text-center text-sm text-slate-500 font-medium">
+        Checking your student session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="max-w-md mx-auto my-12 p-8 bg-white border border-slate-200 rounded-2xl shadow-lg text-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-[#fbeee8] text-[#c96442] flex items-center justify-center mx-auto">
+          <Lock className="w-6 h-6" />
+        </div>
+        <h1 className="text-xl font-extrabold text-slate-900">Sign In to Upload Notes</h1>
+        <p className="text-xs text-slate-500 leading-relaxed">
+          Please log in to your PadhoOrion student account so your notes show your name and grade badge.
+        </p>
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <Link
+            href="/login?redirect=/upload"
+            className="px-5 py-2.5 bg-[#c96442] hover:bg-[#b05536] text-white text-xs font-bold rounded-xl shadow-sm transition"
+          >
+            Log In
+          </Link>
+          <Link
+            href="/register"
+            className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition"
+          >
+            Join Free
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto my-4 sm:my-8 animate-fade-in">
@@ -128,7 +237,7 @@ function UploadContent() {
         </div>
 
         {error && (
-          <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm rounded-xl flex items-center gap-2">
+          <div className="mb-4 p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm rounded-xl flex items-center gap-2 font-medium">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -257,18 +366,34 @@ function UploadContent() {
             />
           </div>
 
-          {/* File Attachment */}
+          {/* File Attachment with real Drag & Drop */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
               Attachment * (PDF or Images)
             </label>
-            <div className="p-6 bg-slate-50 border-2 border-dashed border-slate-200 hover:border-indigo-400 rounded-2xl transition-colors text-center">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsDragging(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsDragging(false);
+              }}
+              onDrop={handleDrop}
+              className={`p-6 border-2 border-dashed rounded-2xl transition-colors text-center ${
+                isDragging
+                  ? "bg-indigo-50/70 border-indigo-500"
+                  : "bg-slate-50 border-slate-200 hover:border-indigo-400"
+              }`}
+            >
               <input
                 type="file"
                 id="file-upload"
-                required
-                accept=".pdf,image/png,image/jpeg,image/webp,image/svg+xml"
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                accept=".pdf,application/pdf,image/png,image/jpeg,image/webp,image/svg+xml"
+                onChange={(e) => validateAndAttachFile(e.target.files?.[0] || null)}
                 className="hidden"
               />
               <label
@@ -279,10 +404,10 @@ function UploadContent() {
                   <UploadIcon className="w-6 h-6" />
                 </div>
                 <span className="font-bold text-sm text-slate-900">
-                  {file ? file.name : "Click to select file or drag & drop"}
+                  {file ? file.name : isDragging ? "Drop your file here!" : "Click to select file or drag & drop"}
                 </span>
                 <span className="text-xs text-slate-400">
-                  Supports PDF documents, PNG, JPG, WEBP (Max 25 MB)
+                  Supports PDF, PNG, JPG, WEBP, SVG (keep under ~4 MB on cloud hosting)
                 </span>
               </label>
 
@@ -290,11 +415,14 @@ function UploadContent() {
                 <div className="mt-3.5 inline-flex items-center gap-2 px-3.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 shadow-xs">
                   <FileText className="w-3.5 h-3.5 text-indigo-600" />
                   <span className="font-semibold">{file.name}</span>
-                  <span className="text-slate-400">({(file.size / 1024).toFixed(1)} KB)</span>
+                  <span className="text-slate-400">
+                    ({file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` : `${(file.size / 1024).toFixed(1)} KB`})
+                  </span>
                   <button
                     type="button"
                     onClick={() => setFile(null)}
                     className="p-0.5 text-rose-500 hover:bg-slate-100 rounded"
+                    title="Remove file"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

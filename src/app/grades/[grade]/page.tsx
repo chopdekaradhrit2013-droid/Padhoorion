@@ -60,8 +60,11 @@ export default function GradeDetailPage() {
   };
 
   useEffect(() => {
-    fetchResources();
-  }, [grade, activeCategory, selectedSubject, sortBy]);
+    const timer = setTimeout(() => {
+      fetchResources();
+    }, search.trim() ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [grade, activeCategory, selectedSubject, sortBy, search]);
 
   return (
     <div className="space-y-6 animate-fade-in">

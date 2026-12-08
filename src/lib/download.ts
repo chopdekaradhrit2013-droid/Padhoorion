@@ -12,23 +12,29 @@ export async function downloadResource(
   const downloadApiUrl = `/api/resources/${resourceId}/download`;
 
   try {
-    // 1. Fetch from the direct attachment download endpoint
     const response = await fetch(downloadApiUrl);
 
     if (!response.ok) {
-      // If download endpoint returned error, attempt fallback fileUrl if present
-      if (fallbackFileUrl) {
-        return await downloadFromUrl(fallbackFileUrl, fileName);
+      let errorMsg = `Download failed (HTTP ${response.status}).`;
+      try {
+        const errJson = await response.json();
+        if (errJson?.error) errorMsg = errJson.error;
+      } catch {}
+
+      if (fallbackFileUrl && !fallbackFileUrl.startsWith("data:")) {
+        const ok = await downloadFromUrl(fallbackFileUrl, fileName);
+        if (ok) return true;
       }
-      throw new Error(`Download response status: ${response.status}`);
+
+      alert(errorMsg);
+      return false;
     }
 
     const blob = await response.blob();
     triggerBlobDownload(blob, fileName);
     return true;
   } catch (err) {
-    console.warn("Direct blob download failed, falling back to direct anchor:", err);
-
+    console.warn("Direct blob download failed:", err);
     if (fallbackFileUrl) {
       try {
         return await downloadFromUrl(fallbackFileUrl, fileName);
@@ -36,41 +42,20 @@ export async function downloadResource(
         console.warn("Fallback download failed:", fallbackErr);
       }
     }
-
-    // Ultimate fallback: direct anchor to API endpoint
-    const link = document.createElement("a");
-    link.href = downloadApiUrl;
-    link.download = fileName;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(() => {
-      document.body.removeChild(link);
-    }, 300);
-    return true;
+    alert("Could not download the file right now. Please try again.");
+    return false;
   }
 }
 
 export async function downloadFromUrl(url: string, fileName: string): Promise<boolean> {
   try {
     const res = await fetch(url);
-    if (!res.ok) throw new Error(`Fetch failed with ${res.status}`);
+    if (!res.ok) return false;
     const blob = await res.blob();
     triggerBlobDownload(blob, fileName);
     return true;
-  } catch (err) {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(() => {
-      document.body.removeChild(link);
-    }, 300);
-    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -83,10 +68,8 @@ function triggerBlobDownload(blob: Blob, fileName: string) {
   document.body.appendChild(link);
   link.click();
 
-  // Revoke object URL after download has started
   setTimeout(() => {
     document.body.removeChild(link);
     window.URL.revokeObjectURL(blobUrl);
   }, 1000);
 }
-
