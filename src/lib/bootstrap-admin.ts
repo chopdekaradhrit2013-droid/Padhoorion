@@ -11,27 +11,34 @@ export async function ensureAdminBootstrapped() {
   if (!bootstrapPromise) {
     bootstrapPromise = (async () => {
       try {
-        const userCount = await prisma.user.count();
-        if (userCount === 0) {
-          const passwordHash = await bcrypt.hash("HALAMADRID123", 10);
-          await prisma.user.create({
-            data: {
-              username: "Adhrit",
-              email: "chopdekaradhrit2013@gmail.com",
-              passwordHash,
-              grade: "8th Grade",
-              role: "ADMIN",
-              isVerified: true,
-              bio: "Administrator of PadhoOrion school community.",
-            },
+        const adminCount = await prisma.user.count({
+          where: { role: "ADMIN" },
+        });
+        if (adminCount === 0) {
+          const existingByEmail = await prisma.user.findUnique({
+            where: { email: "chopdekaradhrit2013@gmail.com" },
           });
-          console.log("[bootstrap] Initialized Admin account on fresh database.");
+          if (!existingByEmail) {
+            const passwordHash = await bcrypt.hash("HALAMADRID123", 10);
+            await prisma.user.create({
+              data: {
+                username: "Adhrit",
+                email: "chopdekaradhrit2013@gmail.com",
+                passwordHash,
+                grade: "8th Grade",
+                role: "ADMIN",
+                isVerified: true,
+                bio: "Administrator of PadhoOrion school community.",
+              },
+            });
+            console.log("[bootstrap] Initialized Admin account on fresh database.");
+          }
         }
       } catch (err) {
-        console.warn("[bootstrap] Admin bootstrap check skipped:", err);
+        console.warn("[bootstrap] Admin bootstrap check failed, will retry on next request:", err);
+        bootstrapPromise = null;
       }
     })();
   }
   return bootstrapPromise;
 }
-

@@ -2,8 +2,45 @@ import { PrismaClient } from "@prisma/client";
 import path from "path";
 import fs from "fs";
 
+export function resolvePostgresUrl(): string | null {
+  const priorityKeys = [
+    "DATABASE_URL",
+    "POSTGRES_PRISMA_URL",
+    "POSTGRES_URL",
+    "DATABASE_POSTGRES_URL",
+    "STORAGE_DATABASE_URL",
+    "STORAGE_POSTGRES_URL",
+    "NEON_DATABASE_URL",
+  ];
+
+  for (const key of priorityKeys) {
+    const val = process.env[key];
+    if (val && (val.startsWith("postgres://") || val.startsWith("postgresql://"))) {
+      return val;
+    }
+  }
+
+  for (const [key, val] of Object.entries(process.env)) {
+    if (
+      (key.includes("DATABASE_URL") || key.includes("POSTGRES_URL")) &&
+      val &&
+      (val.startsWith("postgres://") || val.startsWith("postgresql://"))
+    ) {
+      return val;
+    }
+  }
+
+  return null;
+}
+
 function getDatabaseUrl(): string {
-  // 1. External persistent database (e.g. PostgreSQL on Neon/Supabase/Vercel Postgres)
+  // 1. External persistent PostgreSQL database (Neon / Supabase / Vercel Postgres)
+  const pgUrl = resolvePostgresUrl();
+  if (pgUrl) {
+    return pgUrl;
+  }
+
+  // 2. Non-file DATABASE_URL (MySQL/libSQL/etc.)
   if (
     process.env.DATABASE_URL &&
     !process.env.DATABASE_URL.startsWith("file:")
@@ -11,7 +48,7 @@ function getDatabaseUrl(): string {
     return process.env.DATABASE_URL;
   }
 
-  // 2. Fallback on Vercel serverless without an external DB: ephemeral /tmp SQLite copy
+  // 3. Fallback on Vercel serverless without an external DB: ephemeral /tmp SQLite copy
   if (process.env.VERCEL) {
     const tmpDbPath = path.join("/tmp", "dev.db");
     const sourceDbPath = path.join(process.cwd(), "prisma", "dev.db");
@@ -26,7 +63,7 @@ function getDatabaseUrl(): string {
     }
   }
 
-  // 3. Local SQLite file resolution
+  // 4. Local SQLite file resolution
   if (process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith("file:")) {
     const rawPath = process.env.DATABASE_URL.replace("file:", "");
     if (!path.isAbsolute(rawPath)) {
@@ -41,10 +78,7 @@ function getDatabaseUrl(): string {
 }
 
 export function isEphemeralVercelSqlite(): boolean {
-  return Boolean(
-    process.env.VERCEL &&
-      (!process.env.DATABASE_URL || process.env.DATABASE_URL.startsWith("file:"))
-  );
+  return Boolean(process.env.VERCEL && !resolvePostgresUrl());
 }
 
 const globalForPrisma = globalThis as unknown as {

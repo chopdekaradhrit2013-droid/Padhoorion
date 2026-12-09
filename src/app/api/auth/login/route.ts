@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, isEphemeralVercelSqlite } from "@/lib/prisma";
 import { verifyPassword, createSessionToken, COOKIE_NAME } from "@/lib/auth";
 import { ensureAdminBootstrapped } from "@/lib/bootstrap-admin";
 
@@ -48,8 +48,20 @@ export async function POST(request: Request) {
     }
 
     if (!user) {
+      if (isEphemeralVercelSqlite()) {
+        return NextResponse.json(
+          {
+            error:
+              "Account not found in temporary Vercel storage. Please connect a free Neon PostgreSQL database in Vercel Storage and redeploy so accounts persist.",
+          },
+          { status: 401 }
+        );
+      }
       return NextResponse.json(
-        { error: "Invalid username/email or password." },
+        {
+          error:
+            "No account found with that username or email. Please check your spelling or create a free account.",
+        },
         { status: 401 }
       );
     }
@@ -69,7 +81,10 @@ export async function POST(request: Request) {
     const isValid = await verifyPassword(password, user.passwordHash);
     if (!isValid) {
       return NextResponse.json(
-        { error: "Invalid username/email or password." },
+        {
+          error:
+            "Incorrect password for this account. Please double-check your password or click 'Forgot password?' to reset it.",
+        },
         { status: 401 }
       );
     }
