@@ -13,13 +13,18 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Username query required" }, { status: 400 });
     }
 
-    const user = await prisma.user.findFirst({
-      where: {
-        username: {
-          equals: username,
-        },
-      },
-      select: {
+    const cleanTarget = username.trim().toLowerCase();
+    const candidates = await prisma.user.findMany({
+      select: { id: true, username: true },
+    });
+    const matchedUser = candidates.find(
+      (u) => u.username.toLowerCase() === cleanTarget
+    );
+
+    const user = matchedUser
+      ? await prisma.user.findUnique({
+          where: { id: matchedUser.id },
+          select: {
         id: true,
         username: true,
         grade: true,
@@ -74,7 +79,7 @@ export async function GET(request: Request) {
           },
         },
       },
-    });
+    }) : null;
 
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });

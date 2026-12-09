@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { prisma, isEphemeralVercelSqlite } from "@/lib/prisma";
 import { getAuthUserFromRequest, forbiddenResponse, unauthorizedResponse } from "@/lib/server-auth";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +43,7 @@ export async function GET() {
         totalComments,
         pendingReportsCount,
         activeAnnouncementsCount,
+        isEphemeralSqlite: isEphemeralVercelSqlite(),
       },
     });
   } catch (error) {

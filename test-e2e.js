@@ -92,10 +92,10 @@ async function runTests() {
     assert(adminLogin.status === 200 && adminLogin.data.user.role === 'ADMIN', 'Admin login succeeds with credentials (role=ADMIN, grade=8th Grade)');
     adminCookie = parseCookies(adminLogin);
 
-    // 3. Fast 1-Step Student Registration
+    // 3. Fast 1-Step Student Registration (mixed case username)
     console.log('\n3. Testing 1-Step Student Registration...');
-    const testStudentName = `student_${Date.now().toString().slice(-4)}`;
-    const studentEmail = `${testStudentName}@gmail.com`;
+    const testStudentName = `Student_${Date.now().toString().slice(-4)}`;
+    const studentEmail = `${testStudentName.toLowerCase()}@gmail.com`;
 
     const regRes = await request('POST', '/api/auth/register', {
       username: testStudentName,
@@ -105,17 +105,36 @@ async function runTests() {
       grade: '7th Grade',
     });
     assert(regRes.status === 201 && regRes.data.user.isVerified === true, 'Registration succeeds immediately without verification');
+    assert(regRes.headers['set-cookie'] && regRes.headers['set-cookie'][0].includes('Max-Age=2592000'), 'Registration issues 30-day persistent session cookie');
     createdUserIds.push(regRes.data.user.id);
     let studentCookie = parseCookies(regRes);
 
-    // 4. Student Login
-    console.log('\n4. Testing Student Login...');
+    // 4. Student Login (Email + Case-Insensitive Username + Admin Directory Visibility)
+    console.log('\n4. Testing Student Login & Admin Visibility...');
     const loginRes = await request('POST', '/api/auth/login', {
       identifier: studentEmail,
       password: 'StudentPass@123',
     });
-    assert(loginRes.status === 200 && loginRes.data.user.isVerified === true, 'Student successfully logs in');
-    studentCookie = parseCookies(loginRes);
+    assert(loginRes.status === 200 && loginRes.data.user.isVerified === true, 'Student successfully logs in with email');
+
+    const lowerLoginRes = await request('POST', '/api/auth/login', {
+      identifier: testStudentName.toLowerCase(),
+      password: 'StudentPass@123',
+    });
+    assert(lowerLoginRes.status === 200 && lowerLoginRes.data.user.username === testStudentName, 'Student logs in with lowercase username (case-insensitive)');
+
+    const upperLoginRes = await request('POST', '/api/auth/login', {
+      identifier: testStudentName.toUpperCase(),
+      password: 'StudentPass@123',
+    });
+    assert(upperLoginRes.status === 200 && upperLoginRes.data.user.username === testStudentName, 'Student logs in with uppercase username (case-insensitive)');
+    studentCookie = parseCookies(upperLoginRes);
+
+    const adminAllUsers = await request('GET', '/api/admin/users?filter=all', null, { Cookie: adminCookie });
+    assert(
+      adminAllUsers.status === 200 && adminAllUsers.data.users.some((u) => u.id === regRes.data.user.id),
+      'Newly registered student immediately appears in Admin Console All Registered Users'
+    );
 
     // 5. Student Session Check (Initial 0 warnings)
     const meRes = await request('GET', '/api/auth/me', null, { Cookie: studentCookie });

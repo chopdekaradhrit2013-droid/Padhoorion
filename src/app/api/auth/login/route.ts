@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword, createSessionToken, COOKIE_NAME } from "@/lib/auth";
+import { ensureAdminBootstrapped } from "@/lib/bootstrap-admin";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    await ensureAdminBootstrapped();
+
     const body = await request.json();
     const { identifier, password } = body;
 
@@ -15,15 +20,32 @@ export async function POST(request: Request) {
     }
 
     const cleanIdentifier = identifier.trim();
+    const lowerIdentifier = cleanIdentifier.toLowerCase();
 
-    const user = await prisma.user.findFirst({
+    // Fast path: exact email (always stored lowercase) or exact username
+    let user = await prisma.user.findFirst({
       where: {
         OR: [
-          { email: cleanIdentifier.toLowerCase() },
+          { email: lowerIdentifier },
           { username: cleanIdentifier },
         ],
       },
     });
+
+    // Case-insensitive username fallback (works cleanly across both SQLite and PostgreSQL)
+    if (!user) {
+      const allIdentifiers = await prisma.user.findMany({
+        select: { id: true, username: true, email: true },
+      });
+      const matched = allIdentifiers.find(
+        (u) =>
+          u.email.toLowerCase() === lowerIdentifier ||
+          u.username.toLowerCase() === lowerIdentifier
+      );
+      if (matched) {
+        user = await prisma.user.findUnique({ where: { id: matched.id } });
+      }
+    }
 
     if (!user) {
       return NextResponse.json(
@@ -52,7 +74,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Auto-verify user if not already verified
     if (!user.isVerified) {
       await prisma.user.update({
         where: { id: user.id },
@@ -77,18 +98,23 @@ export async function POST(request: Request) {
         grade: user.grade,
         role: user.role,
         avatarUrl: user.avatarUrl,
-        isVerified: user.isVerified,
+        isVerified: true,
         isBanned: user.isBanned,
         warningCount: user.warningCount,
       },
     });
 
+    const isHttps =
+      request.headers.get("x-forwarded-proto") === "https" ||
+      request.url.startsWith("https://");
+
     response.cookies.set({
       name: COOKIE_NAME,
       value: token,
       httpOnly: true,
+      secure: isHttps,
       path: "/",
-      maxAge: 30 * 24 * 60 * 60,
+      maxAge: 30 * 24 * 60 * 60, // 30 days persistent cookie
       sameSite: "lax",
     });
 
@@ -101,4 +127,3 @@ export async function POST(request: Request) {
     );
   }
 }
-

@@ -2,15 +2,17 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, createSessionToken, COOKIE_NAME } from "@/lib/auth";
 import { GRADES } from "@/lib/constants";
-import { sendVerificationEmail } from "@/lib/email";
-import crypto from "crypto";
+import { ensureAdminBootstrapped } from "@/lib/bootstrap-admin";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    await ensureAdminBootstrapped();
+
     const body = await request.json();
     const { username, email, password, confirmPassword, grade, avatarUrl } = body;
 
-    // Validation
     if (!username || !email || !password || !grade) {
       return NextResponse.json(
         { error: "Username, email, password, and grade are required." },
@@ -48,8 +50,8 @@ export async function POST(request: Request) {
     }
 
     const cleanEmail = email.toLowerCase().trim();
+    const lowerUsername = cleanUsername.toLowerCase();
 
-    // Check if email has been permanently banned
     const banned = await prisma.bannedEmail.findUnique({
       where: { email: cleanEmail },
     });
@@ -63,35 +65,31 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check if username or email already exists
-    const existingUser = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { username: { equals: cleanUsername } },
-          { email: { equals: cleanEmail } },
-        ],
-      },
+    // Database-agnostic case-insensitive uniqueness check (works on SQLite + PostgreSQL)
+    const allUsers = await prisma.user.findMany({
+      select: { email: true, username: true },
     });
 
-    if (existingUser) {
-      if (existingUser.email.toLowerCase() === cleanEmail.toLowerCase()) {
-        return NextResponse.json(
-          { error: "This email is already registered. Please log in directly." },
-          { status: 409 }
-        );
-      }
+    const emailTaken = allUsers.some((u) => u.email.toLowerCase() === cleanEmail);
+    if (emailTaken) {
+      return NextResponse.json(
+        { error: "This email is already registered. Please log in directly." },
+        { status: 409 }
+      );
+    }
 
-      if (existingUser.username.toLowerCase() === cleanUsername.toLowerCase()) {
-        return NextResponse.json(
-          { error: "Username is already taken. Please choose another." },
-          { status: 409 }
-        );
-      }
+    const usernameTaken = allUsers.some(
+      (u) => u.username.toLowerCase() === lowerUsername
+    );
+    if (usernameTaken) {
+      return NextResponse.json(
+        { error: "Username is already taken. Please choose another." },
+        { status: 409 }
+      );
     }
 
     const passwordHash = await hashPassword(password);
 
-    // Create user directly verified - no email code verification required!
     const user = await prisma.user.create({
       data: {
         username: cleanUsername,
@@ -114,7 +112,6 @@ export async function POST(request: Request) {
       },
     });
 
-    // Create session token and log in immediately
     const token = await createSessionToken({
       userId: user.id,
       username: user.username,
@@ -140,7 +137,7 @@ export async function POST(request: Request) {
       httpOnly: true,
       secure: isHttps,
       sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 30, // 30 days
+      maxAge: 60 * 60 * 24 * 30, // 30 days persistent cookie
       path: "/",
     });
 
@@ -153,4 +150,3 @@ export async function POST(request: Request) {
     );
   }
 }
-

@@ -3,7 +3,15 @@ import path from "path";
 import fs from "fs";
 
 function getDatabaseUrl(): string {
-  // On Vercel serverless lambda, filesystem is read-only except /tmp
+  // 1. External persistent database (e.g. PostgreSQL on Neon/Supabase/Vercel Postgres)
+  if (
+    process.env.DATABASE_URL &&
+    !process.env.DATABASE_URL.startsWith("file:")
+  ) {
+    return process.env.DATABASE_URL;
+  }
+
+  // 2. Fallback on Vercel serverless without an external DB: ephemeral /tmp SQLite copy
   if (process.env.VERCEL) {
     const tmpDbPath = path.join("/tmp", "dev.db");
     const sourceDbPath = path.join(process.cwd(), "prisma", "dev.db");
@@ -18,9 +26,8 @@ function getDatabaseUrl(): string {
     }
   }
 
-  // If DATABASE_URL is set and starts with file:
+  // 3. Local SQLite file resolution
   if (process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith("file:")) {
-    // If it is a relative path like file:./dev.db, resolve it to prisma/dev.db
     const rawPath = process.env.DATABASE_URL.replace("file:", "");
     if (!path.isAbsolute(rawPath)) {
       const resolved = path.join(process.cwd(), "prisma", path.basename(rawPath));
@@ -31,6 +38,13 @@ function getDatabaseUrl(): string {
 
   const defaultDbPath = path.join(process.cwd(), "prisma", "dev.db");
   return `file:${defaultDbPath}`;
+}
+
+export function isEphemeralVercelSqlite(): boolean {
+  return Boolean(
+    process.env.VERCEL &&
+      (!process.env.DATABASE_URL || process.env.DATABASE_URL.startsWith("file:"))
+  );
 }
 
 const globalForPrisma = globalThis as unknown as {

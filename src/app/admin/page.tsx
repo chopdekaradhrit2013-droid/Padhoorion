@@ -652,6 +652,18 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
+        {stats?.isEphemeralSqlite && (
+          <div className="mt-4 p-4 bg-amber-50 border-2 border-amber-300 text-amber-950 text-xs rounded-xl space-y-1">
+            <div className="font-extrabold flex items-center gap-1.5 text-sm">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>Temporary Storage Detected on Vercel (Connect PostgreSQL for Permanent Accounts &amp; Files)</span>
+            </div>
+            <p className="leading-relaxed">
+              This deployment is currently running SQLite inside Vercel&apos;s temporary container storage, so new student accounts and uploaded files reset whenever Vercel restarts. Connect a free <strong>Neon / PostgreSQL</strong> database in your Vercel project&apos;s <strong>Storage</strong> tab (sets <code className="px-1 py-0.5 bg-amber-100 rounded">DATABASE_URL</code>) and redeploy — PadhoOrion will automatically configure tables and persist everything permanently.
+            </p>
+          </div>
+        )}
+
         {feedbackMessage && (
           <div className="mt-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm rounded-xl">
             {feedbackMessage}
