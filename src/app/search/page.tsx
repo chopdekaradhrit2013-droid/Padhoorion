@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Search, BookOpen, Users, FileText, ArrowRight, User as UserIcon } from "lucide-react";
+import { Search, BookOpen, Users, FileText, ArrowRight, User as UserIcon, X } from "lucide-react";
 import { ResourceCard } from "@/components/ResourceCard";
 import { UserAvatar } from "@/components/UserAvatar";
 import { GradeTag } from "@/components/GradeTag";
@@ -18,23 +18,24 @@ function SearchContent() {
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const performSearch = async (term: string) => {
+  const performSearch = async (term: string, signal?: AbortSignal) => {
     if (!term.trim()) {
       setResources([]);
       setUsers([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const [resData, userData] = await Promise.all([
-        fetch(`/api/resources?search=${encodeURIComponent(term.trim())}`).then((r) => r.json()),
-        fetch(`/api/users/search?q=${encodeURIComponent(term.trim())}`).then((r) => r.json()),
+        fetch(`/api/resources?search=${encodeURIComponent(term.trim())}`, { signal }).then((r) => r.json()),
+        fetch(`/api/users/search?q=${encodeURIComponent(term.trim())}`, { signal }).then((r) => r.json()),
       ]);
 
       setResources(resData.resources || []);
       setUsers(userData.users || []);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      if (err?.name !== "AbortError") console.error(err);
     } finally {
       setLoading(false);
     }
@@ -43,9 +44,28 @@ function SearchContent() {
   useEffect(() => {
     if (q) {
       setQuery(q);
-      performSearch(q);
     }
   }, [q]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResources([]);
+      setUsers([]);
+      setLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      performSearch(trimmed, controller.signal);
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,10 +91,20 @@ function SearchContent() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search notes, chapters, topics, or student usernames..."
+            placeholder="Start typing to search notes, chapters, subjects, or peers..."
             className="w-full pl-10 pr-24 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 shadow-xs"
           />
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              className="absolute right-20 top-2.5 p-1 text-slate-400 hover:text-slate-700"
+              title="Clear search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="submit"
             className="absolute right-1.5 top-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors"

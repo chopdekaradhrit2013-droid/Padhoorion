@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest } from "@/lib/server-auth";
+import { containsInsensitive, tokenizeQuery } from "@/lib/prisma-search";
 
 export const dynamic = "force-dynamic";
 
@@ -34,16 +35,21 @@ export async function GET(request: Request) {
     }
 
     if (search && search.trim()) {
-      const q = search.trim();
-      where.OR = [
-        { title: { contains: q } },
-        { description: { contains: q } },
-        { topic: { contains: q } },
-        { chapter: { contains: q } },
-        { subject: { contains: q } },
-        { tags: { contains: q } },
-        { author: { username: { contains: q } } },
-      ];
+      const tokens = tokenizeQuery(search);
+      where.AND = tokens.map((token) => ({
+        OR: [
+          { title: containsInsensitive(token) },
+          { description: containsInsensitive(token) },
+          { topic: containsInsensitive(token) },
+          { chapter: containsInsensitive(token) },
+          { subject: containsInsensitive(token) },
+          { grade: containsInsensitive(token) },
+          { category: containsInsensitive(token) },
+          { tags: containsInsensitive(token) },
+          { fileName: containsInsensitive(token) },
+          { author: { username: containsInsensitive(token) } },
+        ],
+      }));
     }
 
     let orderBy: any = { createdAt: "desc" };

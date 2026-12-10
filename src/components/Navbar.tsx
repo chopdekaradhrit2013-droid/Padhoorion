@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -32,14 +32,75 @@ export function Navbar() {
   const [searchQuery, setSearchQuery] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [liveResults, setLiveResults] = useState<{ resources: any[]; users: any[] }>({
+    resources: [],
+    users: [],
+  });
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
+  const desktopSearchRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const pathname = usePathname();
 
   const isLandingPage = pathname === "/landing" || (!user && pathname === "/");
 
+  useEffect(() => {
+    const handleOutside = (event: MouseEvent) => {
+      if (desktopSearchRef.current && !desktopSearchRef.current.contains(event.target as Node)) {
+        setLiveOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (!user || !trimmed) {
+      setLiveResults({ resources: [], users: [] });
+      setLiveLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLiveLoading(true);
+    setLiveOpen(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const [resResp, userResp] = await Promise.all([
+          fetch(`/api/resources?search=${encodeURIComponent(trimmed)}&limit=5`, {
+            signal: controller.signal,
+          }),
+          fetch(`/api/users/search?q=${encodeURIComponent(trimmed)}`, {
+            signal: controller.signal,
+          }),
+        ]);
+        const [resJson, userJson] = await Promise.all([
+          resResp.ok ? resResp.json() : { resources: [] },
+          userResp.ok ? userResp.json() : { users: [] },
+        ]);
+        setLiveResults({
+          resources: (resJson.resources || []).slice(0, 5),
+          users: (userJson.users || []).slice(0, 5),
+        });
+      } catch (err: any) {
+        if (err?.name !== "AbortError") console.error(err);
+      } finally {
+        setLiveLoading(false);
+      }
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, user]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
+      setLiveOpen(false);
       router.push(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
       setMobileMenuOpen(false);
     }
@@ -143,21 +204,101 @@ export function Navbar() {
             </Link>
           </div>
 
-          {/* Global Search Bar (Only shown for authenticated students) */}
+          {/* Global Live Search Bar (Only shown for authenticated students) */}
           {user && (
-            <form
-              onSubmit={handleSearch}
-              className="hidden sm:flex flex-1 max-w-md items-center relative"
-            >
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search notes, chapters, topics, or peers..."
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white transition-all shadow-2xs"
-              />
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
-            </form>
+            <div ref={desktopSearchRef} className="hidden sm:block flex-1 max-w-md relative">
+              <form onSubmit={handleSearch} className="flex items-center relative">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onFocus={() => searchQuery.trim() && setLiveOpen(true)}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search notes, subjects, or peers..."
+                  className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white transition-all shadow-2xs"
+                />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setLiveOpen(false);
+                    }}
+                    className="p-1 text-slate-400 hover:text-slate-700 absolute right-2"
+                    title="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </form>
+
+              {liveOpen && searchQuery.trim() && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden max-h-96 overflow-y-auto">
+                  {liveLoading ? (
+                    <div className="p-3 text-xs text-slate-400 text-center">Searching...</div>
+                  ) : liveResults.resources.length === 0 && liveResults.users.length === 0 ? (
+                    <div className="p-4 text-xs text-slate-500 text-center">
+                      No notes or peers matched &ldquo;{searchQuery.trim()}&rdquo;.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {liveResults.resources.length > 0 && (
+                        <div className="p-2">
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Study Materials
+                          </div>
+                          {liveResults.resources.map((resItem) => (
+                            <Link
+                              key={resItem.id}
+                              href={`/resource/${resItem.id}`}
+                              onClick={() => setLiveOpen(false)}
+                              className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-slate-50 text-xs transition"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 truncate">{resItem.title}</div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {resItem.grade} • {resItem.subject} • by {resItem.author?.username}
+                                </div>
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+
+                      {liveResults.users.length > 0 && (
+                        <div className="p-2">
+                          <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Peers & Classmates
+                          </div>
+                          {liveResults.users.map((peer) => (
+                            <Link
+                              key={peer.id}
+                              href={`/profile/${encodeURIComponent(peer.username)}`}
+                              onClick={() => setLiveOpen(false)}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-slate-50 text-xs transition"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <UserAvatar name={peer.username} avatarUrl={peer.avatarUrl} size="xs" />
+                                <span className="font-bold text-slate-900 truncate">{peer.username}</span>
+                              </div>
+                              <GradeTag grade={peer.grade} size="sm" />
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+
+                      <Link
+                        href={`/search?q=${encodeURIComponent(searchQuery.trim())}`}
+                        onClick={() => setLiveOpen(false)}
+                        className="block p-2.5 text-center text-xs font-bold text-[#c96442] hover:bg-slate-50"
+                      >
+                        See all results for &ldquo;{searchQuery.trim()}&rdquo; &rarr;
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           {/* Right Nav Actions */}

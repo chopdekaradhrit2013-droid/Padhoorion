@@ -397,9 +397,17 @@ async function runTests() {
     const delComment = await request('DELETE', `/api/comments?id=${commentRes.data.comment.id}`, null, { Cookie: adminCookie });
     assert(delComment.status === 200, 'Admin deletes student comment cleanly');
 
-    // Search & Profile & Admin Overview
-    const userSearch = await request('GET', `/api/users/search?q=${encodeURIComponent(studentBName)}`, null, { Cookie: studentCCookie });
-    assert(userSearch.status === 200 && userSearch.data.users.length >= 1, 'User search endpoint works cleanly');
+    // Search & Profile & Admin Overview (case-insensitive & partial matching)
+    const userSearch = await request('GET', `/api/users/search?q=${encodeURIComponent(studentBName.toUpperCase())}`, null, { Cookie: studentCCookie });
+    assert(userSearch.status === 200 && userSearch.data.users.length >= 1, 'User search endpoint matches case-insensitively');
+    const partialUserSearch = await request('GET', `/api/users/search?q=${encodeURIComponent(studentBName.slice(0, 5).toUpperCase())}`, null, { Cookie: studentCCookie });
+    assert(partialUserSearch.status === 200 && partialUserSearch.data.users.some(u => u.username === studentBName), 'User search matches partial uppercase substring immediately');
+
+    const resCaseSearch = await request('GET', '/api/resources?search=oCtEt%20mAtHs', null, { Cookie: studentCCookie });
+    assert(
+      resCaseSearch.status === 200 && resCaseSearch.data.resources.some(r => r.id === octetId),
+      'Resource search matches case-insensitive multi-word partial tokens'
+    );
     const profileRes = await request('GET', `/api/users/profile?username=${encodeURIComponent(studentBName)}`, null, { Cookie: studentCCookie });
     assert(profileRes.status === 200 && profileRes.data.user?.username === studentBName, 'User profile endpoint returns stats & badges');
     const overviewRes = await request('GET', '/api/admin/overview', null, { Cookie: adminCookie });

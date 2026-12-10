@@ -82,8 +82,11 @@ export default function RequestsPage() {
   };
 
   useEffect(() => {
-    fetchRequests();
-  }, [selectedGrade, selectedSubject, selectedStatus]);
+    const timer = setTimeout(() => {
+      fetchRequests();
+    }, search.trim() ? 180 : 0);
+    return () => clearTimeout(timer);
+  }, [selectedGrade, selectedSubject, selectedStatus, search]);
 
   const handleCreateRequest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -294,7 +297,18 @@ export default function RequestsPage() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search requests..."
+                className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-slate-50 dark:bg-stone-800 border border-slate-200 dark:border-stone-700 rounded-lg text-slate-800 dark:text-stone-200"
+              />
+            </div>
+
             <select
               value={selectedGrade}
               onChange={(e) => {

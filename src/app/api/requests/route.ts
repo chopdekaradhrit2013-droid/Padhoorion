@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
 import { GRADES, SUBJECTS, isSubjectValidForGrade } from "@/lib/constants";
+import { containsInsensitive, tokenizeQuery } from "@/lib/prisma-search";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,17 @@ export async function GET(request: Request) {
     if (subject && subject !== "all") where.subject = subject;
     if (status && status !== "all") where.status = status;
     if (search.trim()) {
-      where.OR = [
-        { title: { contains: search.trim() } },
-        { description: { contains: search.trim() } },
-        { chapter: { contains: search.trim() } },
-      ];
+      const tokens = tokenizeQuery(search);
+      where.AND = tokens.map((token) => ({
+        OR: [
+          { title: containsInsensitive(token) },
+          { description: containsInsensitive(token) },
+          { chapter: containsInsensitive(token) },
+          { subject: containsInsensitive(token) },
+          { grade: containsInsensitive(token) },
+          { author: { username: containsInsensitive(token) } },
+        ],
+      }));
     }
 
     const requests = await prisma.noteRequest.findMany({

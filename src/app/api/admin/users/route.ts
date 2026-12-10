@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, forbiddenResponse, unauthorizedResponse } from "@/lib/server-auth";
+import { containsInsensitive, tokenizeQuery } from "@/lib/prisma-search";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +17,15 @@ export async function GET(request: Request) {
 
     const where: any = {};
     if (search.trim()) {
-      where.OR = [
-        { username: { contains: search.trim() } },
-        { email: { contains: search.trim() } },
-        { grade: { contains: search.trim() } },
-        { id: { contains: search.trim() } },
-      ];
+      const tokens = tokenizeQuery(search);
+      where.AND = tokens.map((token) => ({
+        OR: [
+          { username: containsInsensitive(token) },
+          { email: containsInsensitive(token) },
+          { grade: containsInsensitive(token) },
+          { id: containsInsensitive(token) },
+        ],
+      }));
     }
 
     if (filter === "active") {

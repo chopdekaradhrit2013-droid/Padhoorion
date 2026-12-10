@@ -58,8 +58,11 @@ function ExploreGradesContent() {
   };
 
   useEffect(() => {
-    fetchResources();
-  }, [selectedGrade, selectedCategory, selectedSubject, sortBy]);
+    const timer = setTimeout(() => {
+      fetchResources();
+    }, search.trim() ? 180 : 0);
+    return () => clearTimeout(timer);
+  }, [selectedGrade, selectedCategory, selectedSubject, sortBy, search]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();

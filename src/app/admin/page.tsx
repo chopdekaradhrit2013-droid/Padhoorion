@@ -119,6 +119,30 @@ export default function AdminDashboardPage() {
     }
   }, [user, authLoading]);
 
+  useEffect(() => {
+    if (!user || user.role !== "ADMIN") return;
+    const timer = setTimeout(() => {
+      fetchActiveUsers(activeUserSearch);
+    }, activeUserSearch.trim() ? 200 : 0);
+    return () => clearTimeout(timer);
+  }, [activeUserSearch]);
+
+  useEffect(() => {
+    if (!user || user.role !== "ADMIN") return;
+    const timer = setTimeout(() => {
+      fetchAllUsers(allUserFilter, allUserSearch);
+    }, allUserSearch.trim() ? 200 : 0);
+    return () => clearTimeout(timer);
+  }, [allUserSearch]);
+
+  useEffect(() => {
+    if (!user || user.role !== "ADMIN") return;
+    const timer = setTimeout(() => {
+      fetchAllPosts(postsSearch);
+    }, postsSearch.trim() ? 200 : 0);
+    return () => clearTimeout(timer);
+  }, [postsSearch]);
+
   const fetchStats = async () => {
     try {
       const res = await fetch("/api/admin/overview");
