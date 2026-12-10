@@ -59,6 +59,7 @@ export const SUBJECTS = [
   "Commerce",
   "Economics",
   "Arts",
+  "PE",
 ] as const;
 
 export type SubjectType = typeof SUBJECTS[number];

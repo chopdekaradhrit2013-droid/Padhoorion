@@ -719,6 +719,17 @@ async function runTests() {
       await request('DELETE', `/api/requests?id=${seniorEco.data.request.id}`, null, { Cookie: studentBCookie });
     }
 
+    const peReq = await request(
+      'POST',
+      '/api/requests',
+      { title: 'PE Sports Rules & Fitness Notes', grade: '8th Grade', subject: 'PE' },
+      { Cookie: studentBCookie }
+    );
+    assert(peReq.status === 201 && peReq.data.request?.id, 'PE subject is supported across grades (201)');
+    if (peReq.data.request?.id) {
+      await request('DELETE', `/api/requests?id=${peReq.data.request.id}`, null, { Cookie: studentBCookie });
+    }
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');
