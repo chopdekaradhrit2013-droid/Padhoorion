@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -11,18 +11,36 @@ import {
   ArrowLeft,
   X,
   Lock,
+  ArrowUp,
+  ArrowDown,
+  Plus,
+  Sparkles,
+  Image as ImageIcon,
 } from "lucide-react";
 import { GRADES, CATEGORIES, SUBJECTS, GradeType, CategoryType, SubjectType } from "@/lib/constants";
 import { useAuth } from "@/context/AuthContext";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
+import {
+  BLOCKED_EXECUTABLE_EXTENSIONS,
+  MAX_UPLOAD_BYTES,
+  getFileExtension,
+  isImageFile,
+  getDisplayFileBadge,
+} from "@/lib/file-types";
+import { convertImagesToPdf } from "@/lib/images-to-pdf";
 
-const ALLOWED_EXT_REGEX = /\.(pdf|png|jpe?g|webp|svg)$/i;
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+function formatBytes(bytes: number) {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${bytes} B`;
+}
 
 function UploadContent() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const addMorePhotosRef = useRef<HTMLInputElement>(null);
 
   const paramGrade = searchParams.get("grade") as GradeType | null;
   const paramCategory = searchParams.get("category") as CategoryType | null;
@@ -42,58 +60,114 @@ function UploadContent() {
   const [chapter, setChapter] = useState("");
   const [topic, setTopic] = useState("");
   const [tags, setTags] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
 
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusStep, setStatusStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
-  // Sync default grade once user finishes loading if URL didn't specify one
   useEffect(() => {
     if (!paramGrade && user?.grade && GRADES.includes(user.grade as GradeType)) {
       setGrade(user.grade as GradeType);
     }
   }, [user, paramGrade]);
 
-  const validateAndAttachFile = (selected: File | null) => {
+  // Manage object URLs for image thumbnails cleanly
+  useEffect(() => {
+    const urls = attachedFiles.map((f) =>
+      isImageFile(f.name, f.type) ? URL.createObjectURL(f) : ""
+    );
+    setPreviewUrls(urls);
+    return () => {
+      urls.forEach((u) => {
+        if (u) URL.revokeObjectURL(u);
+      });
+    };
+  }, [attachedFiles]);
+
+  const isMultiImageMode =
+    attachedFiles.length > 1 &&
+    attachedFiles.every((f) => isImageFile(f.name, f.type));
+
+  const validateAndAttachFiles = (incomingList: FileList | File[] | null, append = false) => {
     setError(null);
-    if (!selected) {
-      setFile(null);
+    if (!incomingList) return;
+    const incoming = Array.from(incomingList);
+    if (incoming.length === 0) return;
+
+    for (const f of incoming) {
+      if (f.size === 0) {
+        setError(`"${f.name}" is empty (0 bytes). Please select a valid file.`);
+        return;
+      }
+      const ext = getFileExtension(f.name);
+      if (BLOCKED_EXECUTABLE_EXTENSIONS.has(ext)) {
+        setError(`Executable files (${ext}) cannot be uploaded for student safety.`);
+        return;
+      }
+    }
+
+    if (append) {
+      const combined = [...attachedFiles, ...incoming];
+      if (!combined.every((f) => isImageFile(f.name, f.type))) {
+        setError("You can combine multiple images into a PDF, or upload 1 document/other file at a time.");
+        return;
+      }
+      const totalSize = combined.reduce((sum, f) => sum + f.size, 0);
+      if (totalSize > MAX_UPLOAD_BYTES * 2) {
+        setError("Total selected photos exceed size limit.");
+        return;
+      }
+      setAttachedFiles(combined);
       return;
     }
 
-    if (selected.size === 0) {
-      setError("The selected file is empty (0 bytes). Please choose a valid PDF or image.");
-      return;
+    if (incoming.length > 1) {
+      const allImages = incoming.every((f) => isImageFile(f.name, f.type));
+      if (!allImages) {
+        setError(
+          "To upload multiple files at once, select multiple photos (they will be merged into one PDF). For Word/PPT/PDF/ZIP or other files, upload 1 file at a time."
+        );
+        return;
+      }
+      setAttachedFiles(incoming);
+    } else {
+      const single = incoming[0];
+      if (single.size > MAX_UPLOAD_BYTES) {
+        setError("File exceeds the 25 MB maximum upload limit.");
+        return;
+      }
+      setAttachedFiles([single]);
     }
+  };
 
-    if (selected.size > MAX_UPLOAD_BYTES) {
-      setError("File exceeds the 25 MB maximum upload limit.");
-      return;
-    }
+  const moveFile = (index: number, direction: -1 | 1) => {
+    const nextIdx = index + direction;
+    if (nextIdx < 0 || nextIdx >= attachedFiles.length) return;
+    const updated = [...attachedFiles];
+    const [moved] = updated.splice(index, 1);
+    updated.splice(nextIdx, 0, moved);
+    setAttachedFiles(updated);
+  };
 
-    const isValidExt = ALLOWED_EXT_REGEX.test(selected.name);
-    const isValidMime =
-      selected.type === "application/pdf" ||
-      selected.type === "application/x-pdf" ||
-      selected.type.startsWith("image/");
-
-    if (!isValidExt && !isValidMime) {
-      setError("Unsupported file type. Please attach a PDF, PNG, JPG, WEBP, or SVG file.");
-      return;
-    }
-
-    setFile(selected);
+  const removeFile = (index: number) => {
+    setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
-    const droppedFile = e.dataTransfer.files?.[0] || null;
-    validateAndAttachFile(droppedFile);
+    const appendMode =
+      attachedFiles.length >= 1 &&
+      attachedFiles.every((f) => isImageFile(f.name, f.type)) &&
+      Array.from(e.dataTransfer.files || []).every((f) => isImageFile(f.name, f.type));
+    validateAndAttachFiles(e.dataTransfer.files, appendMode);
   };
 
   const handlePreSubmit = (e: React.FormEvent) => {
@@ -110,8 +184,8 @@ function UploadContent() {
       return;
     }
 
-    if (!file) {
-      setError("Please attach a PDF document or image file before continuing.");
+    if (attachedFiles.length === 0) {
+      setError("Please attach a document, image(s), or study file before continuing.");
       return;
     }
 
@@ -119,11 +193,26 @@ function UploadContent() {
   };
 
   const handleConfirmedUpload = async () => {
-    if (!file) return;
+    if (attachedFiles.length === 0) return;
     setIsSubmitting(true);
     setError(null);
 
     try {
+      let fileToUpload: File;
+
+      if (attachedFiles.length > 1) {
+        setStatusStep(`Converting ${attachedFiles.length} photos into a single PDF...`);
+        fileToUpload = await convertImagesToPdf(attachedFiles, title);
+      } else {
+        fileToUpload = attachedFiles[0];
+      }
+
+      if (fileToUpload.size > MAX_UPLOAD_BYTES) {
+        throw new Error("Generated file exceeds the 25 MB maximum upload limit.");
+      }
+
+      setStatusStep("Uploading to PadhoOrion...");
+
       const formData = new FormData();
       formData.append("title", title.trim());
       formData.append("description", description.trim());
@@ -133,7 +222,7 @@ function UploadContent() {
       formData.append("chapter", chapter.trim());
       formData.append("topic", topic.trim());
       formData.append("tags", tags.trim());
-      formData.append("file", file);
+      formData.append("file", fileToUpload);
 
       const res = await fetch("/api/resources/upload", {
         method: "POST",
@@ -151,7 +240,7 @@ function UploadContent() {
       if (!res.ok) {
         if (res.status === 413) {
           throw new Error(
-            "File is too large for serverless hosting (max ~4 MB on cloud deployments). Please compress your PDF/image and try again."
+            "File is too large for serverless hosting (max ~4 MB on cloud deployments). Try compressing or attaching fewer photos."
           );
         }
         if (res.status === 401) {
@@ -172,6 +261,7 @@ function UploadContent() {
       setShowConfirmModal(false);
     } finally {
       setIsSubmitting(false);
+      setStatusStep(null);
     }
   };
 
@@ -211,6 +301,9 @@ function UploadContent() {
     );
   }
 
+  const singleFile = attachedFiles.length === 1 ? attachedFiles[0] : null;
+  const singleIsImage = singleFile ? isImageFile(singleFile.name, singleFile.type) : false;
+
   return (
     <div className="max-w-3xl mx-auto my-4 sm:my-8 animate-fade-in">
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xl p-6 sm:p-8">
@@ -228,7 +321,7 @@ function UploadContent() {
             Share Educational Resource
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1 font-sans">
-            Contribute your lecture notes, worksheets, or solved papers to help peers across the school.
+            Share documents (PDF, Word, PowerPoint, Excel, Text, ZIP, or any study file) or select multiple photos to auto-convert into a multi-page PDF.
           </p>
 
           <div className="mt-3.5 p-3.5 bg-indigo-50/60 border border-indigo-100 rounded-xl text-xs text-indigo-900 font-medium">
@@ -366,10 +459,10 @@ function UploadContent() {
             />
           </div>
 
-          {/* File Attachment with real Drag & Drop */}
+          {/* File Attachment: Any Document/File OR Multiple Photos -> Auto PDF */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-              Attachment * (PDF or Images)
+              Attachment * (Documents, Any File, or Multiple Photos → Auto PDF)
             </label>
             <div
               onDragOver={(e) => {
@@ -390,12 +483,29 @@ function UploadContent() {
               }`}
             >
               <input
+                ref={fileInputRef}
                 type="file"
                 id="file-upload"
-                accept=".pdf,application/pdf,image/png,image/jpeg,image/webp,image/svg+xml"
-                onChange={(e) => validateAndAttachFile(e.target.files?.[0] || null)}
+                multiple
+                onChange={(e) => {
+                  validateAndAttachFiles(e.target.files, false);
+                  e.target.value = "";
+                }}
                 className="hidden"
               />
+              <input
+                ref={addMorePhotosRef}
+                type="file"
+                id="add-more-photos"
+                multiple
+                accept="image/*"
+                onChange={(e) => {
+                  validateAndAttachFiles(e.target.files, true);
+                  e.target.value = "";
+                }}
+                className="hidden"
+              />
+
               <label
                 htmlFor="file-upload"
                 className="cursor-pointer flex flex-col items-center justify-center gap-2"
@@ -404,28 +514,139 @@ function UploadContent() {
                   <UploadIcon className="w-6 h-6" />
                 </div>
                 <span className="font-bold text-sm text-slate-900">
-                  {file ? file.name : isDragging ? "Drop your file here!" : "Click to select file or drag & drop"}
+                  {attachedFiles.length > 0
+                    ? `${attachedFiles.length} ${attachedFiles.length === 1 ? "file" : "photos"} selected (click to replace)`
+                    : isDragging
+                    ? "Drop your files here!"
+                    : "Click to select files or drag & drop"}
                 </span>
                 <span className="text-xs text-slate-400">
-                  Supports PDF, PNG, JPG, WEBP, SVG (keep under ~4 MB on cloud hosting)
+                  Supports PDF, Word, PPT, Excel, TXT, ZIP, any study file — or select multiple photos to auto-merge into a PDF
                 </span>
               </label>
 
-              {file && (
-                <div className="mt-3.5 inline-flex items-center gap-2 px-3.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 shadow-xs">
-                  <FileText className="w-3.5 h-3.5 text-indigo-600" />
-                  <span className="font-semibold">{file.name}</span>
-                  <span className="text-slate-400">
-                    ({file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(2)} MB` : `${(file.size / 1024).toFixed(1)} KB`})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setFile(null)}
-                    className="p-0.5 text-rose-500 hover:bg-slate-100 rounded"
-                    title="Remove file"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+              {/* Single Document / File / Image Preview */}
+              {singleFile && (
+                <div className="mt-4 flex flex-col items-center gap-2.5">
+                  <div className="inline-flex items-center gap-2 px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 shadow-xs">
+                    {singleIsImage ? (
+                      <ImageIcon className="w-4 h-4 text-[#c96442]" />
+                    ) : (
+                      <FileText className="w-4 h-4 text-indigo-600" />
+                    )}
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-[10px] text-slate-700">
+                      {getDisplayFileBadge(singleFile.name, singleFile.type).label}
+                    </span>
+                    <span className="font-semibold truncate max-w-[200px] sm:max-w-xs">
+                      {singleFile.name}
+                    </span>
+                    <span className="text-slate-400">({formatBytes(singleFile.size)})</span>
+                    <button
+                      type="button"
+                      onClick={() => setAttachedFiles([])}
+                      className="p-0.5 text-rose-500 hover:bg-slate-100 rounded"
+                      title="Remove file"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {singleIsImage && (
+                    <div className="flex flex-col items-center gap-2">
+                      {previewUrls[0] && (
+                        <img
+                          src={previewUrls[0]}
+                          alt="Preview"
+                          className="max-h-36 rounded-lg border border-slate-200 shadow-xs object-contain"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => addMorePhotosRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#fbeee8] hover:bg-[#f6dfd4] text-[#c96442] border border-[#f5d0c2] text-xs font-bold transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add More Photos (Auto-Convert to PDF)</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Multi-Photo PDF Merger Preview & Page Ordering */}
+              {isMultiImageMode && (
+                <div className="mt-4 p-4 bg-white border border-[#f0c8ba] rounded-xl text-left space-y-3 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#c96442]">
+                      <Sparkles className="w-4 h-4" />
+                      <span>
+                        Multi-Photo PDF Mode ({attachedFiles.length} pages will be merged into 1 PDF)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addMorePhotosRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fbeee8] hover:bg-[#f6dfd4] text-[#c96442] text-[11px] font-bold transition"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Add More Photos</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {attachedFiles.map((imgFile, idx) => (
+                      <div
+                        key={`${imgFile.name}-${idx}`}
+                        className="flex items-center justify-between gap-3 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-mono font-bold text-[10px] shrink-0">
+                            Page {idx + 1}
+                          </span>
+                          {previewUrls[idx] && (
+                            <img
+                              src={previewUrls[idx]}
+                              alt={imgFile.name}
+                              className="w-9 h-9 rounded object-cover border border-slate-200 shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-800 truncate">{imgFile.name}</p>
+                            <p className="text-[10px] text-slate-400">{formatBytes(imgFile.size)}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => moveFile(idx, -1)}
+                            disabled={idx === 0}
+                            className="p-1 rounded hover:bg-slate-200 text-slate-600 disabled:opacity-30"
+                            title="Move page up"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveFile(idx, 1)}
+                            disabled={idx === attachedFiles.length - 1}
+                            className="p-1 rounded hover:bg-slate-200 text-slate-600 disabled:opacity-30"
+                            title="Move page down"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeFile(idx)}
+                            className="p-1 rounded hover:bg-rose-100 text-rose-500"
+                            title="Remove photo"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -465,17 +686,22 @@ function UploadContent() {
       <ConfirmationModal
         isOpen={showConfirmModal}
         title="Confirm Educational Upload"
-        message="Are you sure you want to upload this resource?"
+        message={
+          statusStep ||
+          (isMultiImageMode
+            ? `Are you sure you want to convert these ${attachedFiles.length} photos into a PDF and upload it?`
+            : "Are you sure you want to upload this resource?")
+        }
         destinationDetails={[
           { label: "Grade", value: grade },
           { label: "Subject", value: subject },
           { label: "Category", value: category },
         ]}
-        confirmText="Yes, Upload"
+        confirmText={isMultiImageMode ? "Convert to PDF & Upload" : "Yes, Upload"}
         cancelText="No, Go Back"
         isSubmitting={isSubmitting}
         onConfirm={handleConfirmedUpload}
-        onCancel={() => setShowConfirmModal(false)}
+        onCancel={() => !isSubmitting && setShowConfirmModal(false)}
       />
     </div>
   );

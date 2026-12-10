@@ -425,6 +425,98 @@ async function runTests() {
     }
     assert(allRoutesOk, `All ${routesToCheck.length} web routes render cleanly with HTTP 200`);
 
+    // 21. Documents, General Files & Multi-Image-to-PDF Upload Verification
+    console.log('\n21. Testing Word/Other Documents & Multi-Image-to-PDF Upload...');
+    const fdDocx = new FormData();
+    fdDocx.append('title', 'English Essay Draft DOCX');
+    fdDocx.append('description', 'Word document study file test');
+    fdDocx.append('grade', '8th Grade');
+    fdDocx.append('category', 'Notebook');
+    fdDocx.append('subject', 'English');
+    fdDocx.append('chapter', 'Essay Writing');
+    fdDocx.append('topic', 'Persuasive Essays');
+    fdDocx.append(
+      'file',
+      new Blob([Buffer.from('PK\x03\x04dummy docx content')], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      }),
+      'english_essay.docx'
+    );
+
+    const upDocx = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdDocx,
+    });
+    const upDocxJson = await upDocx.json();
+    assert(upDocx.status === 201 && upDocxJson.resource?.fileName === 'english_essay.docx', 'DOCX document upload succeeds cleanly');
+    createdResourceIds.push(upDocxJson.resource.id);
+
+    const dlDocx = await request('GET', `/api/resources/${upDocxJson.resource.id}/download`);
+    assert(
+      dlDocx.status === 200 &&
+      dlDocx.headers['content-disposition']?.includes('english_essay.docx'),
+      'DOCX document downloads with original filename'
+    );
+    await request('DELETE', `/api/resources/${upDocxJson.resource.id}`, null, { Cookie: adminCookie });
+
+    // Multi-image to PDF conversion test (1x1 valid PNG bytes x 2)
+    const png1x1 = Buffer.from(
+      '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8ffff3f0005fe02fea73581840000000049454e44ae426082',
+      'hex'
+    );
+    const fdMultiImg = new FormData();
+    fdMultiImg.append('title', 'Multi Page Notebook Photos');
+    fdMultiImg.append('description', 'Two notebook pages merged into 1 PDF');
+    fdMultiImg.append('grade', '8th Grade');
+    fdMultiImg.append('category', 'Handwritten Notes');
+    fdMultiImg.append('subject', 'Science');
+    fdMultiImg.append('chapter', 'Ch 3');
+    fdMultiImg.append('topic', 'Photosynthesis');
+    fdMultiImg.append('files', new Blob([png1x1], { type: 'image/png' }), 'page1.png');
+    fdMultiImg.append('files', new Blob([png1x1], { type: 'image/png' }), 'page2.png');
+
+    const upMulti = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdMultiImg,
+    });
+    const upMultiJson = await upMulti.json();
+    assert(
+      upMulti.status === 201 &&
+      upMultiJson.resource?.fileType === 'application/pdf' &&
+      upMultiJson.resource?.fileName?.endsWith('.pdf'),
+      'Multiple images automatically convert into a single PDF on upload'
+    );
+    createdResourceIds.push(upMultiJson.resource.id);
+
+    const multiStream = await request('GET', `/api/resources/${upMultiJson.resource.id}/file`);
+    assert(
+      multiStream.status === 200 &&
+      multiStream.headers['content-type'] === 'application/pdf' &&
+      typeof multiStream.data === 'string' &&
+      multiStream.data.startsWith('%PDF-'),
+      'Converted multi-image PDF streams valid %PDF- binary'
+    );
+    await request('DELETE', `/api/resources/${upMultiJson.resource.id}`, null, { Cookie: adminCookie });
+
+    // Security check: executable files blocked
+    const fdExe = new FormData();
+    fdExe.append('title', 'Bad File');
+    fdExe.append('description', 'Should fail');
+    fdExe.append('grade', '8th Grade');
+    fdExe.append('category', 'Notebook');
+    fdExe.append('subject', 'Computer Science');
+    fdExe.append('chapter', 'Ch 1');
+    fdExe.append('topic', 'Security');
+    fdExe.append('file', new Blob([Buffer.from('MZ')], { type: 'application/octet-stream' }), 'virus.exe');
+    const upExe = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdExe,
+    });
+    assert(upExe.status === 400, 'Executable .exe file is safely rejected (400)');
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

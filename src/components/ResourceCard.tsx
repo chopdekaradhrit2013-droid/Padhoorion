@@ -19,6 +19,7 @@ import { formatTimeAgo } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { GradeTag } from "./GradeTag";
 import { downloadResource } from "@/lib/download";
+import { getDisplayFileBadge } from "@/lib/file-types";
 
 interface ResourceCardProps {
   resource: {
@@ -67,7 +68,7 @@ export function ResourceCard({ resource }: ResourceCardProps) {
 
   const canDelete = Boolean(user && (user.role === "ADMIN" || user.id === resource.author?.id));
 
-  const isPdf = resource.fileType?.includes("pdf") || resource.fileName?.endsWith(".pdf");
+  const fileBadge = getDisplayFileBadge(resource.fileName, resource.fileType);
 
   const handleLike = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -170,13 +171,17 @@ export function ResourceCard({ resource }: ResourceCardProps) {
           </div>
 
           <div className="flex items-center gap-1 text-xs text-slate-400">
-            {isPdf ? (
+            {fileBadge.kind === "pdf" ? (
               <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-bold text-[11px] bg-rose-50 dark:bg-rose-950/60 px-2 py-0.5 rounded-md border border-rose-100 dark:border-rose-900">
                 <FileText className="w-3 h-3" /> PDF
               </span>
-            ) : (
+            ) : fileBadge.kind === "image" ? (
               <span className="inline-flex items-center gap-1 text-[#c96442] font-bold text-[11px] bg-[#fbeee8] dark:bg-[#c96442]/20 px-2 py-0.5 rounded-md border border-[#f5d0c2] dark:border-[#c96442]/30">
                 <ImageIcon className="w-3 h-3" /> Image
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold text-[11px] bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md border border-indigo-100 dark:border-indigo-800">
+                <FileText className="w-3 h-3" /> {fileBadge.label}
               </span>
             )}
           </div>

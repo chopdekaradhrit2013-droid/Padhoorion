@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import path from "path";
 import fs from "fs/promises";
+import { MIME_BY_EXTENSION } from "@/lib/file-types";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export async function GET(
   try {
     const rawSegments = params.filename || [];
     const joinedPath = rawSegments.join("/");
-    
+
     // Prevent directory traversal attacks
     const sanitizedPath = path.normalize(joinedPath).replace(/^(\.\.[\/\\])+/, "");
     const filePath = path.join(process.cwd(), "public", "uploads", sanitizedPath);
@@ -22,19 +23,8 @@ export async function GET(
     }
 
     const fileBuffer = await fs.readFile(filePath);
-
     const ext = path.extname(sanitizedPath).toLowerCase();
-    const mimeTypes: Record<string, string> = {
-      ".pdf": "application/pdf",
-      ".png": "image/png",
-      ".jpg": "image/jpeg",
-      ".jpeg": "image/jpeg",
-      ".webp": "image/webp",
-      ".svg": "image/svg+xml",
-      ".txt": "text/plain",
-    };
-
-    const contentType = mimeTypes[ext] || "application/octet-stream";
+    const contentType = MIME_BY_EXTENSION[ext] || "application/octet-stream";
 
     return new NextResponse(new Uint8Array(fileBuffer), {
       status: 200,
@@ -49,4 +39,3 @@ export async function GET(
     return new NextResponse("File not found", { status: 404 });
   }
 }
-

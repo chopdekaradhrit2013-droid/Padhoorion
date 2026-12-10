@@ -29,6 +29,7 @@ import { formatTimeAgo, formatFileSize } from "@/lib/utils";
 import { GradeTag } from "@/components/GradeTag";
 import { NoteReaderViewer } from "@/components/NoteReaderViewer";
 import { downloadResource } from "@/lib/download";
+import { isPdfFile, isImageFile } from "@/lib/file-types";
 
 export default function ResourceDetailPage() {
   const params = useParams();
@@ -227,8 +228,8 @@ export default function ResourceDetailPage() {
 
   if (!resource) return null;
 
-  const isPdf = resource.fileType?.includes("pdf") || resource.fileName?.endsWith(".pdf");
-  const isImage = resource.fileType?.startsWith("image/") || /\.(png|jpe?g|webp|svg)$/i.test(resource.fileName);
+  const isPdf = isPdfFile(resource.fileName, resource.fileType);
+  const isImage = isImageFile(resource.fileName, resource.fileType);
   const canDeleteResource = user && (user.id === resource.authorId || user.role === "ADMIN");
 
   return (
