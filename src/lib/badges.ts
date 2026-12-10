@@ -39,7 +39,7 @@ export function computeStudentBadges(userStats: StudentStats): StudentBadge[] {
       id: "math_maestro",
       label: "Math Maestro",
       icon: "📐",
-      desc: "Shared 2+ Mathematics formula sheets or solved problem sets",
+      desc: "Shared 2+ Maths formula sheets or solved problem sets",
       color: "bg-indigo-100 text-indigo-900 border-indigo-300",
     });
   }
@@ -49,7 +49,7 @@ export function computeStudentBadges(userStats: StudentStats): StudentBadge[] {
       id: "science_scribe",
       label: "Science Scribe",
       icon: "🔬",
-      desc: "Authored 2+ Science lab/lecture summaries",
+      desc: "Authored 2+ Physics, Chemistry, or Biology summaries",
       color: "bg-emerald-100 text-emerald-900 border-emerald-300",
     });
   }

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Upload, Search } from "lucide-react";
-import { CATEGORIES, SUBJECTS } from "@/lib/constants";
+import { CATEGORIES, getSubjectsForGrade } from "@/lib/constants";
 import { ResourceCard } from "@/components/ResourceCard";
 
 export default function GradeCategoryPage() {
@@ -103,7 +103,7 @@ export default function GradeCategoryPage() {
             className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-700 font-medium"
           >
             <option value="all">All Subjects</option>
-            {SUBJECTS.map((s) => (
+            {getSubjectsForGrade(grade).map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>

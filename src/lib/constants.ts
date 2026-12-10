@@ -44,17 +44,42 @@ export const CATEGORIES = [
 export type CategoryType = typeof CATEGORIES[number]["name"];
 
 export const SUBJECTS = [
-  "Mathematics",
-  "Science",
-  "Social Studies",
-  "English",
   "Hindi",
-  "Computer Science",
-  "Sanskrit",
-  "Environmental Studies",
+  "Marathi",
+  "Language",
+  "Literature",
+  "Computers",
+  "AI",
+  "History",
+  "Geography",
+  "Maths",
+  "Physics",
+  "Biology",
+  "Chemistry",
+  "Commerce",
+  "Economics",
+  "Arts",
 ] as const;
 
 export type SubjectType = typeof SUBJECTS[number];
+
+export const SENIOR_GRADES = new Set<string>(["9th Grade", "10th Grade"]);
+export const SENIOR_ONLY_SUBJECTS = new Set<string>(["Commerce", "Economics"]);
+
+export function getSubjectsForGrade(grade?: string | null): SubjectType[] {
+  if (!grade || grade === "all" || SENIOR_GRADES.has(grade)) {
+    return [...SUBJECTS];
+  }
+  return SUBJECTS.filter((s) => !SENIOR_ONLY_SUBJECTS.has(s));
+}
+
+export function isSubjectValidForGrade(subject: string, grade?: string | null): boolean {
+  if (!SUBJECTS.includes(subject as SubjectType)) return false;
+  if (SENIOR_ONLY_SUBJECTS.has(subject) && grade && grade !== "all" && !SENIOR_GRADES.has(grade)) {
+    return false;
+  }
+  return true;
+}
 
 export const ANNOUNCEMENT_DURATIONS = [
   { label: "1 hour", value: "1_HOUR", hours: 1 },

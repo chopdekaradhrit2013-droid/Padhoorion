@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
-import { GRADES, SUBJECTS } from "@/lib/constants";
+import { GRADES, SUBJECTS, isSubjectValidForGrade } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -114,6 +114,13 @@ export async function POST(request: Request) {
 
     if (!subject || !SUBJECTS.includes(subject)) {
       return NextResponse.json({ error: "Please select a valid subject." }, { status: 400 });
+    }
+
+    if (!isSubjectValidForGrade(subject, grade)) {
+      return NextResponse.json(
+        { error: `${subject} is only available for 9th Grade and 10th Grade.` },
+        { status: 400 }
+      );
     }
 
     const noteRequest = await prisma.noteRequest.create({

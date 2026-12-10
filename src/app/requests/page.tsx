@@ -20,7 +20,7 @@ import {
   Award,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { GRADES, SUBJECTS } from "@/lib/constants";
+import { GRADES, SUBJECTS, getSubjectsForGrade, isSubjectValidForGrade } from "@/lib/constants";
 import { UserAvatar } from "@/components/UserAvatar";
 import { GradeTag } from "@/components/GradeTag";
 import { formatTimeAgo } from "@/lib/utils";
@@ -41,7 +41,7 @@ export default function RequestsPage() {
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newGrade, setNewGrade] = useState(user?.grade || "8th Grade");
-  const [newSubject, setNewSubject] = useState("Science");
+  const [newSubject, setNewSubject] = useState("Maths");
   const [newChapter, setNewChapter] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -297,7 +297,13 @@ export default function RequestsPage() {
           <div className="flex items-center gap-2">
             <select
               value={selectedGrade}
-              onChange={(e) => setSelectedGrade(e.target.value)}
+              onChange={(e) => {
+                const nextGrade = e.target.value;
+                setSelectedGrade(nextGrade);
+                if (selectedSubject !== "all" && !isSubjectValidForGrade(selectedSubject, nextGrade)) {
+                  setSelectedSubject("all");
+                }
+              }}
               className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-stone-800 border border-slate-200 dark:border-stone-700 rounded-lg text-slate-800 dark:text-stone-200 font-medium"
             >
               <option value="all">All Grades</option>
@@ -312,7 +318,7 @@ export default function RequestsPage() {
               className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-stone-800 border border-slate-200 dark:border-stone-700 rounded-lg text-slate-800 dark:text-stone-200 font-medium"
             >
               <option value="all">All Subjects</option>
-              {SUBJECTS.map((s) => (
+              {getSubjectsForGrade(selectedGrade).map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
@@ -660,7 +666,13 @@ export default function RequestsPage() {
                   </label>
                   <select
                     value={newGrade}
-                    onChange={(e) => setNewGrade(e.target.value)}
+                    onChange={(e) => {
+                      const nextGrade = e.target.value;
+                      setNewGrade(nextGrade);
+                      if (!isSubjectValidForGrade(newSubject, nextGrade)) {
+                        setNewSubject("Maths");
+                      }
+                    }}
                     className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-stone-800 border border-slate-200 dark:border-stone-700 rounded-xl text-slate-900 dark:text-stone-100"
                   >
                     {GRADES.map((g) => (
@@ -678,7 +690,7 @@ export default function RequestsPage() {
                     onChange={(e) => setNewSubject(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-stone-800 border border-slate-200 dark:border-stone-700 rounded-xl text-slate-900 dark:text-stone-100"
                   >
-                    {SUBJECTS.map((s) => (
+                    {getSubjectsForGrade(newGrade).map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>

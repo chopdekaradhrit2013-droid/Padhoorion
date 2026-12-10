@@ -239,7 +239,7 @@ async function runTests() {
     fd.append('description', 'Temporary upload for automated download verification.');
     fd.append('grade', '8th Grade');
     fd.append('category', 'Handwritten Notes');
-    fd.append('subject', 'Mathematics');
+    fd.append('subject', 'Maths');
     fd.append('chapter', 'Temp');
     fd.append('topic', 'Temp');
     fd.append('file', new Blob([pdfBytes], { type: 'application/pdf' }), 'temp_e2e_test.pdf');
@@ -304,7 +304,7 @@ async function runTests() {
     fdB.append('description', 'Posted by Student B for admin deletion verification.');
     fdB.append('grade', '8th Grade');
     fdB.append('category', 'Handwritten Notes');
-    fdB.append('subject', 'Science');
+    fdB.append('subject', 'Physics');
     fdB.append('chapter', 'Ch 2');
     fdB.append('topic', 'Cells');
     fdB.append('file', new Blob([pdfBytes], { type: 'application/pdf' }), 'student_b_note.pdf');
@@ -323,7 +323,7 @@ async function runTests() {
       title: 'Student B Note Request',
       description: 'Looking for chapter 2 notes',
       grade: '8th Grade',
-      subject: 'Science',
+      subject: 'Physics',
     }, { Cookie: studentBCookie });
     assert(reqCreateB.status === 201 && reqCreateB.data.request?.id, 'Student B created a note request');
     const studentBReqId = reqCreateB.data.request.id;
@@ -356,7 +356,7 @@ async function runTests() {
     fdOctet.append('description', 'Testing extension MIME fallback');
     fdOctet.append('grade', '9th Grade');
     fdOctet.append('category', 'Worksheet');
-    fdOctet.append('subject', 'Mathematics');
+    fdOctet.append('subject', 'Maths');
     fdOctet.append('chapter', 'Ch 1');
     fdOctet.append('topic', 'Polynomials');
     fdOctet.append('file', new Blob([pdfBytes], { type: 'application/octet-stream' }), 'fallback_test.pdf');
@@ -432,7 +432,7 @@ async function runTests() {
     fdDocx.append('description', 'Word document study file test');
     fdDocx.append('grade', '8th Grade');
     fdDocx.append('category', 'Notebook');
-    fdDocx.append('subject', 'English');
+    fdDocx.append('subject', 'Literature');
     fdDocx.append('chapter', 'Essay Writing');
     fdDocx.append('topic', 'Persuasive Essays');
     fdDocx.append(
@@ -470,7 +470,7 @@ async function runTests() {
     fdMultiImg.append('description', 'Two notebook pages merged into 1 PDF');
     fdMultiImg.append('grade', '8th Grade');
     fdMultiImg.append('category', 'Handwritten Notes');
-    fdMultiImg.append('subject', 'Science');
+    fdMultiImg.append('subject', 'Biology');
     fdMultiImg.append('chapter', 'Ch 3');
     fdMultiImg.append('topic', 'Photosynthesis');
     fdMultiImg.append('files', new Blob([png1x1], { type: 'image/png' }), 'page1.png');
@@ -506,7 +506,7 @@ async function runTests() {
     fdExe.append('description', 'Should fail');
     fdExe.append('grade', '8th Grade');
     fdExe.append('category', 'Notebook');
-    fdExe.append('subject', 'Computer Science');
+    fdExe.append('subject', 'Computers');
     fdExe.append('chapter', 'Ch 1');
     fdExe.append('topic', 'Security');
     fdExe.append('file', new Blob([Buffer.from('MZ')], { type: 'application/octet-stream' }), 'virus.exe');
@@ -526,7 +526,7 @@ async function runTests() {
     fdEdit.append('description', 'Editable study sheet');
     fdEdit.append('grade', '8th Grade');
     fdEdit.append('category', 'Handwritten Notes');
-    fdEdit.append('subject', 'Mathematics');
+    fdEdit.append('subject', 'Maths');
     fdEdit.append('chapter', 'Ch 1');
     fdEdit.append('topic', 'Identities');
     fdEdit.append('file', new Blob([Buffer.from('formula sheet v1')], { type: 'text/plain' }), 'algebra.txt');
@@ -603,7 +603,7 @@ async function runTests() {
       {
         title: 'Need Algebra Ch 2 Notes',
         grade: '8th Grade',
-        subject: 'Mathematics',
+        subject: 'Maths',
         chapter: 'Ch 2',
       },
       { Cookie: studentBCookie }
@@ -666,13 +666,13 @@ async function runTests() {
     const examAdd = await request(
       'POST',
       '/api/study-hub',
-      { kind: 'exam', title: 'Unit Test 2', subject: 'Science', examDate: '2026-12-20' },
+      { kind: 'exam', title: 'Unit Test 2', subject: 'Physics', examDate: '2026-12-20' },
       { Cookie: studentBCookie }
     );
     const taskAdd = await request(
       'POST',
       '/api/study-hub',
-      { kind: 'task', title: 'Revise Ch 3 Atoms', subject: 'Science' },
+      { kind: 'task', title: 'Revise Ch 3 Atoms', subject: 'Chemistry' },
       { Cookie: studentBCookie }
     );
     assert(examAdd.status === 201 && taskAdd.status === 201, 'Personal Study Hub creates exam and revision task');
@@ -698,6 +698,26 @@ async function runTests() {
       { Cookie: studentBCookie }
     );
     assert(examDel.status === 200 && taskDel.status === 200, 'Personal Study Hub deletes exam & task cleanly');
+
+    // Grade-scoped subjects check: Commerce/Economics rejected on 8th Grade, allowed on 9th Grade
+    const juniorCommerce = await request(
+      'POST',
+      '/api/requests',
+      { title: 'Invalid Commerce Request', grade: '8th Grade', subject: 'Commerce' },
+      { Cookie: studentBCookie }
+    );
+    assert(juniorCommerce.status === 400, 'Commerce is blocked for 8th Grade (400)');
+
+    const seniorEco = await request(
+      'POST',
+      '/api/requests',
+      { title: '9th Grade Economics Demand Notes', grade: '9th Grade', subject: 'Economics' },
+      { Cookie: studentBCookie }
+    );
+    assert(seniorEco.status === 201 && seniorEco.data.request?.id, 'Economics is allowed for 9th Grade (201)');
+    if (seniorEco.data.request?.id) {
+      await request('DELETE', `/api/requests?id=${seniorEco.data.request.id}`, null, { Cookie: studentBCookie });
+    }
 
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {

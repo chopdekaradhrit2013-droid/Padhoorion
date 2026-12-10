@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, unauthorizedResponse } from "@/lib/server-auth";
-import { GRADES, CATEGORIES } from "@/lib/constants";
+import { GRADES, CATEGORIES, isSubjectValidForGrade, SUBJECTS } from "@/lib/constants";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   BLOCKED_EXECUTABLE_EXTENSIONS,
@@ -180,6 +180,17 @@ export async function POST(request: Request) {
     const validCategoryNames = CATEGORIES.map((c) => c.name);
     if (!validCategoryNames.includes(category as any)) {
       return NextResponse.json({ error: "Invalid category selected." }, { status: 400 });
+    }
+
+    if (!SUBJECTS.includes(subject as any)) {
+      return NextResponse.json({ error: "Invalid subject selected." }, { status: 400 });
+    }
+
+    if (!isSubjectValidForGrade(subject, grade)) {
+      return NextResponse.json(
+        { error: `${subject} is only available for 9th Grade and 10th Grade.` },
+        { status: 400 }
+      );
     }
 
     let fileUrl = "";

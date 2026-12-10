@@ -57,8 +57,8 @@ export async function GET(request: Request) {
       u.resources.forEach((r) => {
         downloadsCount += r.downloadsCount || 0;
         likesCount += r._count?.likes || 0;
-        if (r.subject === "Mathematics") mathUploads++;
-        if (r.subject === "Science") scienceUploads++;
+        if (r.subject === "Maths" || r.subject === "Mathematics") mathUploads++;
+        if (["Physics", "Chemistry", "Biology", "Science"].includes(r.subject)) scienceUploads++;
       });
 
       const uploadsCount = u._count.resources;

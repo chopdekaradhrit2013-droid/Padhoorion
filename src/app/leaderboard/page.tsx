@@ -28,12 +28,12 @@ const ALL_BADGES_INFO = [
   {
     icon: "📐",
     title: "Math Maestro",
-    desc: "Contributed 2+ Mathematics formula guides or solved questions.",
+    desc: "Contributed 2+ Maths formula guides or solved questions.",
   },
   {
     icon: "🔬",
     title: "Science Scribe",
-    desc: "Authored 2+ Science lab/lecture summaries.",
+    desc: "Authored 2+ Physics, Chemistry, or Biology summaries.",
   },
   {
     icon: "🏅",

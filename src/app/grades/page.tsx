@@ -10,7 +10,7 @@ import {
   ArrowUpDown,
   BookOpen,
 } from "lucide-react";
-import { GRADES, CATEGORIES, SUBJECTS } from "@/lib/constants";
+import { GRADES, CATEGORIES, getSubjectsForGrade, isSubjectValidForGrade } from "@/lib/constants";
 import { ResourceCard } from "@/components/ResourceCard";
 
 function ExploreGradesContent() {
@@ -107,7 +107,12 @@ function ExploreGradesContent() {
           {GRADES.map((g) => (
             <button
               key={g}
-              onClick={() => setSelectedGrade(g)}
+              onClick={() => {
+                setSelectedGrade(g);
+                if (selectedSubject !== "all" && !isSubjectValidForGrade(selectedSubject, g)) {
+                  setSelectedSubject("all");
+                }
+              }}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 selectedGrade === g
                   ? "bg-indigo-600 text-white shadow-xs"
@@ -162,7 +167,7 @@ function ExploreGradesContent() {
             className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           >
             <option value="all">All Subjects</option>
-            {SUBJECTS.map((sub) => (
+            {getSubjectsForGrade(selectedGrade).map((sub) => (
               <option key={sub} value={sub}>
                 {sub}
               </option>

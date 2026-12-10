@@ -24,7 +24,7 @@ import {
   X,
   Award,
 } from "lucide-react";
-import { GRADES, CATEGORIES, SUBJECTS } from "@/lib/constants";
+import { GRADES, CATEGORIES, getSubjectsForGrade, isSubjectValidForGrade } from "@/lib/constants";
 import { useAuth } from "@/context/AuthContext";
 import { AuthorIdentity } from "@/components/AuthorIdentity";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
@@ -245,7 +245,7 @@ export default function ResourceDetailPage() {
       description: resource.description || "",
       grade: resource.grade || GRADES[0],
       category: resource.category || CATEGORIES[0].name,
-      subject: resource.subject || SUBJECTS[0],
+      subject: resource.subject || "Maths",
       chapter: resource.chapter || "",
       topic: resource.topic || "",
       tags: resource.tags || "",
@@ -829,7 +829,16 @@ export default function ResourceDetailPage() {
                   </label>
                   <select
                     value={editForm.grade}
-                    onChange={(e) => setEditForm({ ...editForm, grade: e.target.value })}
+                    onChange={(e) => {
+                      const nextGrade = e.target.value;
+                      setEditForm({
+                        ...editForm,
+                        grade: nextGrade,
+                        subject: isSubjectValidForGrade(editForm.subject, nextGrade)
+                          ? editForm.subject
+                          : "Maths",
+                      });
+                    }}
                     className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-900"
                   >
                     {GRADES.map((g) => (
@@ -846,7 +855,7 @@ export default function ResourceDetailPage() {
                     onChange={(e) => setEditForm({ ...editForm, subject: e.target.value })}
                     className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-900"
                   >
-                    {SUBJECTS.map((s) => (
+                    {getSubjectsForGrade(editForm.grade).map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>

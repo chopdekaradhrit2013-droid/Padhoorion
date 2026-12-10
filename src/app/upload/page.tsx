@@ -17,7 +17,7 @@ import {
   Sparkles,
   Image as ImageIcon,
 } from "lucide-react";
-import { GRADES, CATEGORIES, SUBJECTS, GradeType, CategoryType, SubjectType } from "@/lib/constants";
+import { GRADES, CATEGORIES, SUBJECTS, getSubjectsForGrade, isSubjectValidForGrade, GradeType, CategoryType, SubjectType } from "@/lib/constants";
 import { useAuth } from "@/context/AuthContext";
 import { ConfirmationModal } from "@/components/ConfirmationModal";
 import {
@@ -56,7 +56,9 @@ function UploadContent() {
       ? paramCategory
       : "Handwritten Notes";
   const initialSubject: SubjectType =
-    paramSubject && SUBJECTS.includes(paramSubject) ? paramSubject : "Mathematics";
+    paramSubject && SUBJECTS.includes(paramSubject) && isSubjectValidForGrade(paramSubject, initialGrade)
+      ? paramSubject
+      : "Maths";
 
   const [title, setTitle] = useState(paramTitle || "");
   const [description, setDescription] = useState("");
@@ -493,7 +495,13 @@ function UploadContent() {
               </label>
               <select
                 value={grade}
-                onChange={(e) => setGrade(e.target.value as GradeType)}
+                onChange={(e) => {
+                  const nextGrade = e.target.value as GradeType;
+                  setGrade(nextGrade);
+                  if (!isSubjectValidForGrade(subject, nextGrade)) {
+                    setSubject("Maths");
+                  }
+                }}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white font-medium"
               >
                 {GRADES.map((g) => (
@@ -530,7 +538,7 @@ function UploadContent() {
                 onChange={(e) => setSubject(e.target.value as SubjectType)}
                 className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white font-medium"
               >
-                {SUBJECTS.map((s) => (
+                {getSubjectsForGrade(grade).map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>

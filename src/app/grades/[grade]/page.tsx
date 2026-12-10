@@ -14,7 +14,7 @@ import {
   Upload,
   ArrowLeft,
 } from "lucide-react";
-import { CATEGORIES, SUBJECTS, GRADES } from "@/lib/constants";
+import { CATEGORIES, getSubjectsForGrade, GRADES } from "@/lib/constants";
 import { ResourceCard } from "@/components/ResourceCard";
 
 export default function GradeDetailPage() {
@@ -155,7 +155,7 @@ export default function GradeDetailPage() {
             className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           >
             <option value="all">All Subjects</option>
-            {SUBJECTS.map((s) => (
+            {getSubjectsForGrade(grade).map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>

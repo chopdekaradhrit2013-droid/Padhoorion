@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
-import { GRADES, CATEGORIES, SUBJECTS } from "@/lib/constants";
+import { GRADES, CATEGORIES, SUBJECTS, SENIOR_ONLY_SUBJECTS } from "@/lib/constants";
 import { ResourceCard } from "@/components/ResourceCard";
 import { AuthorIdentity } from "@/components/AuthorIdentity";
 import { AnnouncementsBanner } from "@/components/AnnouncementsBanner";
@@ -146,15 +146,15 @@ export default async function HomePage() {
   const [userLikes, userBookmarks] =
     homeResourceIds.length > 0
       ? await Promise.all([
-          prisma.like.findMany({
-            where: { userId: user.id, resourceId: { in: homeResourceIds } },
-            select: { resourceId: true },
-          }),
-          prisma.bookmark.findMany({
-            where: { userId: user.id, resourceId: { in: homeResourceIds } },
-            select: { resourceId: true },
-          }),
-        ])
+        prisma.like.findMany({
+          where: { userId: user.id, resourceId: { in: homeResourceIds } },
+          select: { resourceId: true },
+        }),
+        prisma.bookmark.findMany({
+          where: { userId: user.id, resourceId: { in: homeResourceIds } },
+          select: { resourceId: true },
+        }),
+      ])
       : [[], []];
   const likedIdSet = new Set(userLikes.map((l) => l.resourceId));
   const bookmarkedIdSet = new Set(userBookmarks.map((b) => b.resourceId));
@@ -312,6 +312,9 @@ export default async function HomePage() {
               className="px-3.5 py-1.5 rounded-full bg-white border border-slate-200 hover:border-[#c96442] hover:text-[#c96442] text-xs font-semibold text-slate-700 shadow-2xs transition"
             >
               {subj}
+              {SENIOR_ONLY_SUBJECTS.has(subj) && (
+                <span className="ml-1 text-[10px] font-bold text-[#c96442]">(9th–10th)</span>
+              )}
             </Link>
           ))}
         </div>
