@@ -37,6 +37,14 @@ function getDatabaseUrl(): string {
   // 1. External persistent PostgreSQL database (Neon / Supabase / Vercel Postgres)
   const pgUrl = resolvePostgresUrl();
   if (pgUrl) {
+    // Ensure Neon pooled URLs include pgbouncer=true to prevent serverless prepared-statement errors
+    try {
+      const parsed = new URL(pgUrl);
+      if (parsed.hostname.includes("-pooler.") && !parsed.searchParams.has("pgbouncer")) {
+        parsed.searchParams.set("pgbouncer", "true");
+        return parsed.toString();
+      }
+    } catch {}
     return pgUrl;
   }
 
