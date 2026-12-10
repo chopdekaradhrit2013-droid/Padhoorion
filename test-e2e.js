@@ -517,6 +517,188 @@ async function runTests() {
     });
     assert(upExe.status === 400, 'Executable .exe file is safely rejected (400)');
 
+    console.log('\n--- SUITE 22: Resource Edit (PATCH), Upload Token, & Real Card States ---');
+    const tokRes = await request('GET', '/api/upload-token', null, { Cookie: studentBCookie });
+    assert(tokRes.status === 200 && typeof tokRes.data.blobEnabled === 'boolean', 'Upload token status endpoint responds cleanly');
+
+    const fdEdit = new FormData();
+    fdEdit.append('title', 'Original Algebraic Formulas');
+    fdEdit.append('description', 'Editable study sheet');
+    fdEdit.append('grade', '8th Grade');
+    fdEdit.append('category', 'Handwritten Notes');
+    fdEdit.append('subject', 'Mathematics');
+    fdEdit.append('chapter', 'Ch 1');
+    fdEdit.append('topic', 'Identities');
+    fdEdit.append('file', new Blob([Buffer.from('formula sheet v1')], { type: 'text/plain' }), 'algebra.txt');
+    const upEditRes = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdEdit,
+    });
+    const upEditJson = await upEditRes.json();
+    const editResId = upEditJson.resource?.id;
+    assert(upEditRes.status === 201 && editResId, 'Uploaded resource for edit & like state verification');
+    if (editResId) createdResourceIds.push(editResId);
+
+    const patchRes = await request(
+      'PATCH',
+      `/api/resources/${editResId}`,
+      {
+        title: 'Updated Algebraic Formulas v2',
+        chapter: 'Ch 2',
+      },
+      { Cookie: studentBCookie }
+    );
+    assert(
+      patchRes.status === 200 && patchRes.data.resource?.title === 'Updated Algebraic Formulas v2',
+      'Author can PATCH uploaded note metadata'
+    );
+
+    const nonDocxPreview = await request('GET', `/api/resources/${editResId}/preview-docx`);
+    assert(nonDocxPreview.status === 400, 'Non-docx resource safely returns 400 from preview-docx');
+
+    // OpenGraph SSR HTML check
+    const ogRes = await request('GET', `/resource/${editResId}`);
+    assert(
+      ogRes.status === 200 &&
+      typeof ogRes.data === 'string' &&
+      ogRes.data.includes('Updated Algebraic Formulas v2'),
+      'Resource detail SSR metadata includes OpenGraph title for link previews'
+    );
+
+    // Like & Bookmark state reflected in list APIs (without leaking fileUrl)
+    await request('POST', `/api/resources/${editResId}/like`, null, { Cookie: studentBCookie });
+    await request('POST', `/api/resources/${editResId}/bookmark`, null, { Cookie: studentBCookie });
+    const listCheck = await request('GET', '/api/resources?limit=10', null, { Cookie: studentBCookie });
+    const matchedCard = (listCheck.data.resources || []).find((r) => r.id === editResId);
+    assert(
+      matchedCard && matchedCard.isLiked === true && matchedCard.isBookmarked === true && matchedCard.fileUrl === undefined,
+      'GET /api/resources returns real isLiked/isBookmarked state while keeping fileUrl omitted'
+    );
+
+    console.log('\n--- SUITE 23: Helpful Solutions (+15 pts) & Linked Note Requests ---');
+    const cmtHelp = await request(
+      'POST',
+      '/api/comments',
+      { resourceId: editResId, content: 'Great formula derivation tip!' },
+      { Cookie: adminCookie }
+    );
+    const helpCmtId = cmtHelp.data.comment?.id;
+    assert(cmtHelp.status === 201 && helpCmtId, 'Comment created for Helpful Solution test');
+
+    const toggleHelpCmt = await request(
+      'POST',
+      '/api/comments/helpful',
+      { commentId: helpCmtId },
+      { Cookie: studentBCookie }
+    );
+    assert(
+      toggleHelpCmt.status === 200 && toggleHelpCmt.data.isHelpfulSolution === true,
+      'Note author can mark comment as Helpful Solution'
+    );
+
+    const reqCreate = await request(
+      'POST',
+      '/api/requests',
+      {
+        title: 'Need Algebra Ch 2 Notes',
+        grade: '8th Grade',
+        subject: 'Mathematics',
+        chapter: 'Ch 2',
+      },
+      { Cookie: studentBCookie }
+    );
+    const createdReqId = reqCreate.data.request?.id;
+    assert(reqCreate.status === 201 && createdReqId, 'Note request created for reply linking');
+
+    const replyLinkRes = await request(
+      'POST',
+      `/api/requests/${createdReqId}/reply`,
+      {
+        content: 'Here is the updated algebra formula sheet!',
+        resourceId: editResId,
+      },
+      { Cookie: adminCookie }
+    );
+    const createdReplyId = replyLinkRes.data.reply?.id;
+    assert((replyLinkRes.status === 200 || replyLinkRes.status === 201) && createdReplyId, 'Reply attached existing resourceId');
+
+    const helpReplyRes = await request(
+      'POST',
+      `/api/requests/${createdReqId}/reply/helpful`,
+      { responseId: createdReplyId },
+      { Cookie: studentBCookie }
+    );
+    assert(
+      helpReplyRes.status === 200 && helpReplyRes.data.isHelpfulSolution === true,
+      'Requester can mark a classmate reply as Helpful Solution'
+    );
+
+    const reqListRes = await request('GET', '/api/requests?grade=8th%20Grade');
+    const foundReq = (reqListRes.data.requests || []).find((r) => r.id === createdReqId);
+    assert(
+      foundReq && foundReq.responses?.[0]?.linkedResource?.id === editResId,
+      'GET /api/requests resolves linkedResource details on request replies'
+    );
+
+    const lbHelpfulRes = await request('GET', '/api/leaderboard');
+    const helpfulAwarded = (lbHelpfulRes.data.leaderboard || []).some((u) => u.helpfulCount >= 2);
+    assert(
+      helpfulAwarded,
+      'Leaderboard counts Helpful Solution awards (+15 pts each)'
+    );
+
+    // Cleanup request & resource created in Suites 22-23
+    if (createdReqId) {
+      await request('DELETE', `/api/requests?id=${createdReqId}`, null, { Cookie: studentBCookie });
+    }
+    await request('DELETE', `/api/resources/${editResId}`, null, { Cookie: adminCookie });
+
+    console.log('\n--- SUITE 24: Personal Study Hub CRUD (Empty-First Student Tracker) ---');
+    const hubEmpty = await request('GET', '/api/study-hub', null, { Cookie: studentBCookie });
+    assert(
+      hubEmpty.status === 200 &&
+      Array.isArray(hubEmpty.data.exams) && hubEmpty.data.exams.length === 0 &&
+      Array.isArray(hubEmpty.data.tasks) && hubEmpty.data.tasks.length === 0,
+      'Personal Study Hub starts completely empty for new student accounts'
+    );
+
+    const examAdd = await request(
+      'POST',
+      '/api/study-hub',
+      { kind: 'exam', title: 'Unit Test 2', subject: 'Science', examDate: '2026-12-20' },
+      { Cookie: studentBCookie }
+    );
+    const taskAdd = await request(
+      'POST',
+      '/api/study-hub',
+      { kind: 'task', title: 'Revise Ch 3 Atoms', subject: 'Science' },
+      { Cookie: studentBCookie }
+    );
+    assert(examAdd.status === 201 && taskAdd.status === 201, 'Personal Study Hub creates exam and revision task');
+
+    const taskToggle = await request(
+      'PATCH',
+      '/api/study-hub',
+      { id: taskAdd.data.task.id, isDone: true },
+      { Cookie: studentBCookie }
+    );
+    assert(taskToggle.status === 200 && taskToggle.data.task?.isDone === true, 'Revision task toggles done state');
+
+    const examDel = await request(
+      'DELETE',
+      `/api/study-hub?kind=exam&id=${examAdd.data.exam.id}`,
+      null,
+      { Cookie: studentBCookie }
+    );
+    const taskDel = await request(
+      'DELETE',
+      `/api/study-hub?kind=task&id=${taskAdd.data.task.id}`,
+      null,
+      { Cookie: studentBCookie }
+    );
+    assert(examDel.status === 200 && taskDel.status === 200, 'Personal Study Hub deletes exam & task cleanly');
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

@@ -15,6 +15,9 @@ import {
   Filter,
   Sparkles,
   Trash2,
+  Paperclip,
+  ExternalLink,
+  Award,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { GRADES, SUBJECTS } from "@/lib/constants";
@@ -46,7 +49,16 @@ export default function RequestsPage() {
   // Reply State
   const [expandedRequestId, setExpandedRequestId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState<Record<string, string>>({});
+  const [replyResourceId, setReplyResourceId] = useState<Record<string, string>>({});
   const [replyLoading, setReplyLoading] = useState<Record<string, boolean>>({});
+  const [availableNotes, setAvailableNotes] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetch("/api/resources?limit=50")
+      .then((r) => (r.ok ? r.json() : { resources: [] }))
+      .then((d) => setAvailableNotes(d.resources || []))
+      .catch(() => {});
+  }, []);
 
   const fetchRequests = async () => {
     setLoading(true);
@@ -118,14 +130,19 @@ export default function RequestsPage() {
 
     setReplyLoading((prev) => ({ ...prev, [requestId]: true }));
     try {
+      const selectedResourceId = replyResourceId[requestId] || "";
       const res = await fetch(`/api/requests/${requestId}/reply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: text }),
+        body: JSON.stringify({
+          content: text,
+          resourceId: selectedResourceId || undefined,
+        }),
       });
 
       if (res.ok) {
         setReplyText((prev) => ({ ...prev, [requestId]: "" }));
+        setReplyResourceId((prev) => ({ ...prev, [requestId]: "" }));
         await fetchRequests();
       } else {
         const data = await res.json();
@@ -136,6 +153,24 @@ export default function RequestsPage() {
       alert("Error posting reply.");
     } finally {
       setReplyLoading((prev) => ({ ...prev, [requestId]: false }));
+    }
+  };
+
+  const handleToggleHelpfulReply = async (requestId: string, responseId: string) => {
+    try {
+      const res = await fetch(`/api/requests/${requestId}/reply/helpful`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ responseId }),
+      });
+      if (res.ok) {
+        await fetchRequests();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || "Could not update helpful solution.");
+      }
+    } catch (err) {
+      console.error(err);
     }
   };
 
@@ -352,6 +387,29 @@ export default function RequestsPage() {
                       {req.description}
                     </p>
                   )}
+
+                  {req.fulfilledNote && (
+                    <Link
+                      href={`/resource/${req.fulfilledNote.id}`}
+                      className="mt-3 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 flex items-center justify-between gap-3 group hover:bg-emerald-50 transition"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                          Linked Study Resource
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-stone-100 truncate">
+                          {req.fulfilledNote.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {req.fulfilledNote.grade} • {req.fulfilledNote.subject} • {req.fulfilledNote.fileName}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-stone-800 border border-emerald-200 dark:border-stone-700 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 shrink-0">
+                        <span>Open Note</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </span>
+                    </Link>
+                  )}
                 </div>
 
                 {/* Responses & Actions Toolbar */}
@@ -394,7 +452,7 @@ export default function RequestsPage() {
                     )}
 
                     <Link
-                      href="/upload"
+                      href={`/upload?requestId=${encodeURIComponent(req.id)}&grade=${encodeURIComponent(req.grade)}&subject=${encodeURIComponent(req.subject)}&title=${encodeURIComponent(req.title)}`}
                       className="px-2.5 py-1 rounded-lg bg-[#faf8f5] dark:bg-stone-800 hover:bg-[#c96442] hover:text-white text-[#c96442] border border-[#ebdccc] dark:border-stone-700 text-xs font-bold transition flex items-center gap-1"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
@@ -410,20 +468,43 @@ export default function RequestsPage() {
                       {req.responses?.length > 0 ? (
                         req.responses.map((reply: any) => {
                           const canDeleteReply = user && (user.id === reply.authorId || user.role === "ADMIN");
+                          const canMarkHelpful = user && (user.id === req.authorId || user.role === "ADMIN");
                           return (
                           <div
                             key={reply.id}
-                            className="p-3 bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-800 rounded-xl space-y-1 text-xs"
+                            className={`p-3 bg-white dark:bg-stone-900 border rounded-xl space-y-1.5 text-xs ${
+                              reply.isHelpfulSolution
+                                ? "border-emerald-300 dark:border-emerald-800 ring-1 ring-emerald-200/70"
+                                : "border-slate-200 dark:border-stone-800"
+                            }`}
                           >
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <UserAvatar name={reply.author.username} avatarUrl={reply.author.avatarUrl} size="xs" />
                                 <span className="font-bold text-slate-900 dark:text-stone-100">
                                   {reply.author.username}
                                 </span>
                                 <GradeTag grade={reply.author.grade} size="sm" />
+                                {reply.isHelpfulSolution && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <Award className="w-3 h-3 text-emerald-600" />
+                                    Helpful Solution (+15 pts)
+                                  </span>
+                                )}
                               </div>
                               <div className="flex items-center gap-2">
+                                {canMarkHelpful && (
+                                  <button
+                                    onClick={() => handleToggleHelpfulReply(req.id, reply.id)}
+                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
+                                      reply.isHelpfulSolution
+                                        ? "bg-emerald-600 text-white border-emerald-600"
+                                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
+                                    }`}
+                                  >
+                                    {reply.isHelpfulSolution ? "✓ Marked Helpful" : "Mark Helpful ✓"}
+                                  </button>
+                                )}
                                 <span className="text-[10px] text-slate-400">
                                   {formatTimeAgo(reply.createdAt)}
                                 </span>
@@ -441,6 +522,18 @@ export default function RequestsPage() {
                             <p className="text-slate-700 dark:text-stone-300 font-sans pl-7">
                               {reply.content}
                             </p>
+                            {reply.linkedResource && (
+                              <div className="pl-7 pt-1">
+                                <Link
+                                  href={`/resource/${reply.linkedResource.id}`}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#faf8f5] dark:bg-stone-800 border border-[#ebdccc] dark:border-stone-700 text-[#c96442] font-bold hover:bg-[#c96442] hover:text-white transition"
+                                >
+                                  <Paperclip className="w-3 h-3" />
+                                  <span>{reply.linkedResource.title}</span>
+                                  <ExternalLink className="w-3 h-3" />
+                                </Link>
+                              </div>
+                            )}
                           </div>
                           );
                         })
@@ -453,23 +546,44 @@ export default function RequestsPage() {
 
                     {/* Inline Reply Input */}
                     {user ? (
-                      <div className="flex items-center gap-2 pt-2">
-                        <input
-                          type="text"
-                          value={replyText[req.id] || ""}
-                          onChange={(e) => setReplyText({ ...replyText, [req.id]: e.target.value })}
-                          onKeyDown={(e) => e.key === "Enter" && handleSendReply(req.id)}
-                          placeholder="Reply to help this classmate with notes or advice..."
-                          className="flex-1 px-3 py-2 text-xs bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-700 rounded-xl text-slate-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#c96442]/30"
-                        />
-                        <button
-                          onClick={() => handleSendReply(req.id)}
-                          disabled={replyLoading[req.id] || !replyText[req.id]?.trim()}
-                          className="px-3.5 py-2 rounded-xl bg-[#c96442] hover:bg-[#b05536] text-white text-xs font-bold transition flex items-center gap-1 disabled:opacity-50"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>Reply</span>
-                        </button>
+                      <div className="space-y-2 pt-2">
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                          <input
+                            type="text"
+                            value={replyText[req.id] || ""}
+                            onChange={(e) => setReplyText({ ...replyText, [req.id]: e.target.value })}
+                            onKeyDown={(e) => e.key === "Enter" && handleSendReply(req.id)}
+                            placeholder="Reply to help this classmate with notes or advice..."
+                            className="flex-1 px-3 py-2 text-xs bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-700 rounded-xl text-slate-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#c96442]/30"
+                          />
+                          <button
+                            onClick={() => handleSendReply(req.id)}
+                            disabled={replyLoading[req.id] || !replyText[req.id]?.trim()}
+                            className="px-3.5 py-2 rounded-xl bg-[#c96442] hover:bg-[#b05536] text-white text-xs font-bold transition flex items-center justify-center gap-1 disabled:opacity-50"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Reply</span>
+                          </button>
+                        </div>
+                        {availableNotes.length > 0 && (
+                          <div className="flex items-center gap-2 text-xs">
+                            <Paperclip className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <select
+                              value={replyResourceId[req.id] || ""}
+                              onChange={(e) =>
+                                setReplyResourceId({ ...replyResourceId, [req.id]: e.target.value })
+                              }
+                              className="flex-1 px-2.5 py-1.5 text-xs bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-700 rounded-lg text-slate-700 dark:text-stone-200"
+                            >
+                              <option value="">Attach an existing study note (optional)...</option>
+                              {availableNotes.map((note) => (
+                                <option key={note.id} value={note.id}>
+                                  {note.title} ({note.grade} • {note.subject})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="text-xs text-slate-500 pt-1">

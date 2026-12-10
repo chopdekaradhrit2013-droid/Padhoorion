@@ -41,6 +41,8 @@ model User {
   activities          Activity[]
   noteRequests        NoteRequest[]
   requestResponses    NoteRequestResponse[]
+  personalExams       PersonalExam[]
+  revisionTasks       RevisionTask[]
 }
 
 model Resource {
@@ -78,6 +80,7 @@ model Comment {
   authorId             String
   authorGradeAtPublish String     // Snapshot of author grade at comment time
   parentId             String?
+  isHelpfulSolution    Boolean    @default(false)
   createdAt            DateTime   @default(now())
   updatedAt            DateTime   @updatedAt
 
@@ -195,15 +198,38 @@ model NoteRequest {
 }
 
 model NoteRequestResponse {
-  id         String      @id @default(uuid())
-  requestId  String
-  authorId   String
-  content    String
-  resourceId String?
-  createdAt  DateTime    @default(now())
+  id                String      @id @default(uuid())
+  requestId         String
+  authorId          String
+  content           String
+  resourceId        String?
+  isHelpfulSolution Boolean     @default(false)
+  createdAt         DateTime    @default(now())
 
   request    NoteRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   author     User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model PersonalExam {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  subject   String
+  examDate  DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RevisionTask {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  subject   String
+  isDone    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 

@@ -15,11 +15,12 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
-import { GRADES, CATEGORIES } from "@/lib/constants";
+import { GRADES, CATEGORIES, SUBJECTS } from "@/lib/constants";
 import { ResourceCard } from "@/components/ResourceCard";
 import { AuthorIdentity } from "@/components/AuthorIdentity";
 import { AnnouncementsBanner } from "@/components/AnnouncementsBanner";
 import { LandingPage } from "@/components/LandingPage";
+import { PersonalStudyHub } from "@/components/PersonalStudyHub";
 import { formatTimeAgo } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -138,6 +139,25 @@ export default async function HomePage() {
       })
     ),
   ]);
+
+  const homeResourceIds = Array.from(
+    new Set([...recentResources.map((r) => r.id), ...popularResources.map((r) => r.id)])
+  );
+  const [userLikes, userBookmarks] =
+    homeResourceIds.length > 0
+      ? await Promise.all([
+          prisma.like.findMany({
+            where: { userId: user.id, resourceId: { in: homeResourceIds } },
+            select: { resourceId: true },
+          }),
+          prisma.bookmark.findMany({
+            where: { userId: user.id, resourceId: { in: homeResourceIds } },
+            select: { resourceId: true },
+          }),
+        ])
+      : [[], []];
+  const likedIdSet = new Set(userLikes.map((l) => l.resourceId));
+  const bookmarkedIdSet = new Set(userBookmarks.map((b) => b.resourceId));
 
   const gradeColors: Record<string, { badge: string; bg: string; hover: string }> = {
     "6th Grade": { badge: "bg-[#34532b]", bg: "hover:border-[#cfe0c7]", hover: "group-hover:text-[#34532b]" },
@@ -274,6 +294,32 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* Quick Subject Shortcuts */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-500">
+            Browse by Subject
+          </h2>
+          <Link href="/grades" className="text-xs font-bold text-[#c96442] hover:underline">
+            All Subjects
+          </Link>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {SUBJECTS.map((subj) => (
+            <Link
+              key={subj}
+              href={`/grades?subject=${encodeURIComponent(subj)}`}
+              className="px-3.5 py-1.5 rounded-full bg-white border border-slate-200 hover:border-[#c96442] hover:text-[#c96442] text-xs font-semibold text-slate-700 shadow-2xs transition"
+            >
+              {subj}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* Personal Exam Countdown & Chapter Revision Tracker */}
+      <PersonalStudyHub />
+
       {/* Recently Uploaded Resources */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
@@ -295,7 +341,14 @@ export default async function HomePage() {
         {recentResources.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {recentResources.map((resource) => (
-              <ResourceCard key={resource.id} resource={resource as any} />
+              <ResourceCard
+                key={resource.id}
+                resource={{
+                  ...(resource as any),
+                  isLiked: likedIdSet.has(resource.id),
+                  isBookmarked: bookmarkedIdSet.has(resource.id),
+                }}
+              />
             ))}
           </div>
         ) : (
@@ -328,7 +381,14 @@ export default async function HomePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {popularResources.map((resource) => (
-              <ResourceCard key={resource.id} resource={resource as any} />
+              <ResourceCard
+                key={resource.id}
+                resource={{
+                  ...(resource as any),
+                  isLiked: likedIdSet.has(resource.id),
+                  isBookmarked: bookmarkedIdSet.has(resource.id),
+                }}
+              />
             ))}
           </div>
         </section>

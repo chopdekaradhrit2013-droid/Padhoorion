@@ -37,6 +37,8 @@ interface ResourceCardProps {
     fileUrl?: string;
     viewsCount?: number;
     downloadsCount?: number;
+    isLiked?: boolean;
+    isBookmarked?: boolean;
     createdAt: string | Date;
     authorGradeAtPublish?: string;
     author: {
@@ -59,8 +61,8 @@ export function ResourceCard({ resource }: ResourceCardProps) {
   const { user } = useAuth();
   const router = useRouter();
   const [likesCount, setLikesCount] = useState(resource._count?.likes ?? 0);
-  const [isLiked, setIsLiked] = useState(false);
-  const [isBookmarked, setIsBookmarked] = useState(false);
+  const [isLiked, setIsLiked] = useState(Boolean(resource.isLiked));
+  const [isBookmarked, setIsBookmarked] = useState(Boolean(resource.isBookmarked));
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [deleting, setDeleting] = useState(false);

@@ -28,6 +28,7 @@ import {
   getDisplayFileBadge,
 } from "@/lib/file-types";
 import { convertImagesToPdf } from "@/lib/images-to-pdf";
+import { upload as blobUpload } from "@vercel/blob/client";
 
 function formatBytes(bytes: number) {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
@@ -44,6 +45,9 @@ function UploadContent() {
 
   const paramGrade = searchParams.get("grade") as GradeType | null;
   const paramCategory = searchParams.get("category") as CategoryType | null;
+  const paramSubject = searchParams.get("subject") as SubjectType | null;
+  const paramTitle = searchParams.get("title");
+  const paramRequestId = searchParams.get("requestId");
 
   const initialGrade: GradeType =
     paramGrade && GRADES.includes(paramGrade) ? paramGrade : "8th Grade";
@@ -51,12 +55,14 @@ function UploadContent() {
     paramCategory && CATEGORIES.some((c) => c.name === paramCategory)
       ? paramCategory
       : "Handwritten Notes";
+  const initialSubject: SubjectType =
+    paramSubject && SUBJECTS.includes(paramSubject) ? paramSubject : "Mathematics";
 
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(paramTitle || "");
   const [description, setDescription] = useState("");
   const [grade, setGrade] = useState<GradeType>(initialGrade);
   const [category, setCategory] = useState<CategoryType>(initialCategory);
-  const [subject, setSubject] = useState<SubjectType>("Mathematics");
+  const [subject, setSubject] = useState<SubjectType>(initialSubject);
   const [chapter, setChapter] = useState("");
   const [topic, setTopic] = useState("");
   const [tags, setTags] = useState("");
@@ -65,11 +71,20 @@ function UploadContent() {
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
 
+  const [blobEnabled, setBlobEnabled] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusStep, setStatusStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/upload-token")
+      .then((res) => (res.ok ? res.json() : { blobEnabled: false }))
+      .then((data) => setBlobEnabled(Boolean(data?.blobEnabled)))
+      .catch(() => setBlobEnabled(false));
+  }, []);
 
   useEffect(() => {
     if (!paramGrade && user?.grade && GRADES.includes(user.grade as GradeType)) {
@@ -192,10 +207,42 @@ function UploadContent() {
     setShowConfirmModal(true);
   };
 
+  const uploadFormDataWithProgress = (formData: FormData): Promise<{ status: number; data: any }> => {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/resources/upload", true);
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          const pct = Math.min(99, Math.round((event.loaded / event.total) * 100));
+          setUploadProgress(pct);
+          setStatusStep(`Uploading to PadhoOrion... ${pct}%`);
+        }
+      };
+
+      xhr.onload = () => {
+        let parsed: any = {};
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+        } catch {
+          parsed = {};
+        }
+        resolve({ status: xhr.status, data: parsed });
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Network error while uploading file. Please check your connection."));
+      };
+
+      xhr.send(formData);
+    });
+  };
+
   const handleConfirmedUpload = async () => {
     if (attachedFiles.length === 0) return;
     setIsSubmitting(true);
     setError(null);
+    setUploadProgress(0);
 
     try {
       let fileToUpload: File;
@@ -211,50 +258,102 @@ function UploadContent() {
         throw new Error("Generated file exceeds the 25 MB maximum upload limit.");
       }
 
-      setStatusStep("Uploading to PadhoOrion...");
-
-      const formData = new FormData();
-      formData.append("title", title.trim());
-      formData.append("description", description.trim());
-      formData.append("grade", grade);
-      formData.append("category", category);
-      formData.append("subject", subject);
-      formData.append("chapter", chapter.trim());
-      formData.append("topic", topic.trim());
-      formData.append("tags", tags.trim());
-      formData.append("file", fileToUpload);
-
-      const res = await fetch("/api/resources/upload", {
-        method: "POST",
-        body: formData,
-      });
-
-      const rawText = await res.text();
+      let uploadResStatus = 201;
       let data: any = {};
-      try {
-        data = rawText ? JSON.parse(rawText) : {};
-      } catch {
-        data = {};
+
+      if (blobEnabled) {
+        setStatusStep("Uploading directly to cloud storage... 0%");
+        const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "study_resource";
+        const blobResult = await blobUpload(safeName, fileToUpload, {
+          access: "public",
+          handleUploadUrl: "/api/upload-token",
+          multipart: fileToUpload.size > 4 * 1024 * 1024,
+          onUploadProgress: (progress) => {
+            const pct = Math.min(99, Math.round(progress.percentage));
+            setUploadProgress(pct);
+            setStatusStep(`Uploading to cloud storage... ${pct}%`);
+          },
+        });
+
+        setUploadProgress(100);
+        setStatusStep("Saving resource metadata...");
+
+        const metaRes = await fetch("/api/resources/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: title.trim(),
+            description: description.trim(),
+            grade,
+            category,
+            subject,
+            chapter: chapter.trim(),
+            topic: topic.trim(),
+            tags: tags.trim(),
+            blobUrl: blobResult.url,
+            fileName: fileToUpload.name,
+            fileType: fileToUpload.type || blobResult.contentType,
+            fileSize: fileToUpload.size,
+          }),
+        });
+        uploadResStatus = metaRes.status;
+        data = await metaRes.json().catch(() => ({}));
+      } else {
+        setStatusStep("Uploading to PadhoOrion... 0%");
+        const formData = new FormData();
+        formData.append("title", title.trim());
+        formData.append("description", description.trim());
+        formData.append("grade", grade);
+        formData.append("category", category);
+        formData.append("subject", subject);
+        formData.append("chapter", chapter.trim());
+        formData.append("topic", topic.trim());
+        formData.append("tags", tags.trim());
+        formData.append("file", fileToUpload);
+
+        const xhrRes = await uploadFormDataWithProgress(formData);
+        uploadResStatus = xhrRes.status;
+        data = xhrRes.data;
+        setUploadProgress(100);
       }
 
-      if (!res.ok) {
-        if (res.status === 413) {
+      if (uploadResStatus < 200 || uploadResStatus >= 300) {
+        if (uploadResStatus === 413) {
           throw new Error(
-            "File is too large for serverless hosting (max ~4 MB on cloud deployments). Try compressing or attaching fewer photos."
+            "File exceeds hosting body limit (~4 MB without cloud Blob storage). Ask admin to enable BLOB_READ_WRITE_TOKEN or attach a smaller file."
           );
         }
-        if (res.status === 401) {
+        if (uploadResStatus === 401) {
           router.push("/login?redirect=/upload");
           throw new Error("Your session expired. Please log in again.");
         }
-        throw new Error(data.error || `Upload failed (HTTP ${res.status}). Please try again.`);
+        throw new Error(data.error || `Upload failed (HTTP ${uploadResStatus}). Please try again.`);
+      }
+
+      if (paramRequestId && data?.resource?.id) {
+        setStatusStep("Linking notes to student request...");
+        await Promise.allSettled([
+          fetch(`/api/requests/${paramRequestId}/reply`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              content: `Uploaded notes for this request: "${title.trim()}"`,
+              resourceId: data.resource.id,
+            }),
+          }),
+          fetch(`/api/requests/${paramRequestId}/fulfill`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ noteId: data.resource.id }),
+          }),
+        ]);
       }
 
       setSuccess(true);
       setShowConfirmModal(false);
 
       setTimeout(() => {
-        router.push(`/resource/${data.resource.id}`);
+        router.push(paramRequestId ? `/requests` : `/resource/${data.resource.id}`);
       }, 900);
     } catch (err: any) {
       setError(err.message || "Failed to publish resource. Please try again.");
@@ -262,6 +361,7 @@ function UploadContent() {
     } finally {
       setIsSubmitting(false);
       setStatusStep(null);
+      setUploadProgress(null);
     }
   };
 
@@ -327,6 +427,32 @@ function UploadContent() {
           <div className="mt-3.5 p-3.5 bg-indigo-50/60 border border-indigo-100 rounded-xl text-xs text-indigo-900 font-medium">
             <strong>Open School Policy:</strong> You can upload to any grade (6th through 10th) regardless of your current profile grade. A confirmation modal will verify your destination before upload.
           </div>
+
+          {paramRequestId && (
+            <div className="mt-3 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 font-semibold flex items-center justify-between gap-2">
+              <span>
+                Fulfilling Student Note Request: once published, this note will automatically be linked as the solution!
+              </span>
+              <Link href="/requests" className="underline text-emerald-700 shrink-0">
+                View Request
+              </Link>
+            </div>
+          )}
+
+          {uploadProgress !== null && (
+            <div className="mt-3 p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                <span>{statusStep || "Uploading..."}</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#c96442] transition-all duration-200"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {error && (

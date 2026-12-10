@@ -31,6 +31,14 @@ export async function GET(request: Request) {
             _count: { select: { likes: true } },
           },
         },
+        comments: {
+          where: { isHelpfulSolution: true },
+          select: { id: true },
+        },
+        requestResponses: {
+          where: { isHelpfulSolution: true },
+          select: { id: true },
+        },
         _count: {
           select: {
             resources: true,
@@ -55,10 +63,12 @@ export async function GET(request: Request) {
 
       const uploadsCount = u._count.resources;
       const commentsCount = u._count.comments;
+      const helpfulCount = (u.comments?.length || 0) + (u.requestResponses?.length || 0);
 
-      // Scoring formula: Upload = 25 pts, Download = 5 pts, Like = 10 pts, Comment = 3 pts
+      // Scoring formula: Upload = 25 pts, Helpful Solution = 15 pts, Download = 5 pts, Like = 10 pts, Comment = 3 pts
       const points =
         uploadsCount * 25 +
+        helpfulCount * 15 +
         downloadsCount * 5 +
         likesCount * 10 +
         commentsCount * 3;
@@ -70,6 +80,7 @@ export async function GET(request: Request) {
         downloadsCount,
         likesCount,
         commentsCount,
+        helpfulCount,
       });
 
       return {
@@ -82,6 +93,7 @@ export async function GET(request: Request) {
         downloadsCount,
         likesCount,
         commentsCount,
+        helpfulCount,
         points,
         badges,
       };

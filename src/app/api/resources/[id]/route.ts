@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
+import { GRADES, CATEGORIES } from "@/lib/constants";
 import fs from "fs/promises";
 import path from "path";
 
@@ -132,6 +133,93 @@ export async function GET(
   } catch (error) {
     console.error("Fetch resource error:", error);
     return NextResponse.json({ error: "Failed to fetch resource" }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const user = await getAuthUserFromRequest();
+    if (!user) {
+      return unauthorizedResponse();
+    }
+
+    const { id } = params;
+    const existing = await prisma.resource.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "Resource not found" }, { status: 404 });
+    }
+
+    if (existing.authorId !== user.id && user.role !== "ADMIN") {
+      return forbiddenResponse("You can only edit notes you uploaded.");
+    }
+
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ error: "Invalid request payload" }, { status: 400 });
+    }
+
+    const title = String(body.title ?? existing.title).trim();
+    const description = String(body.description ?? existing.description).trim();
+    const grade = String(body.grade ?? existing.grade).trim();
+    const category = String(body.category ?? existing.category).trim();
+    const subject = String(body.subject ?? existing.subject).trim();
+    const chapter = String(body.chapter ?? existing.chapter).trim();
+    const topic = String(body.topic ?? existing.topic).trim();
+    const tags = String(body.tags ?? existing.tags).trim();
+
+    if (!title || !description || !grade || !category || !subject || !chapter || !topic) {
+      return NextResponse.json(
+        { error: "All required note metadata fields must stay filled." },
+        { status: 400 }
+      );
+    }
+
+    if (!GRADES.includes(grade as any)) {
+      return NextResponse.json({ error: "Invalid grade selected." }, { status: 400 });
+    }
+
+    const validCategoryNames = CATEGORIES.map((c) => c.name);
+    if (!validCategoryNames.includes(category as any)) {
+      return NextResponse.json({ error: "Invalid category selected." }, { status: 400 });
+    }
+
+    const updated = await prisma.resource.update({
+      where: { id },
+      data: {
+        title,
+        description,
+        grade,
+        category,
+        subject,
+        chapter,
+        topic,
+        tags,
+      },
+      include: {
+        author: {
+          select: {
+            id: true,
+            username: true,
+            grade: true,
+            avatarUrl: true,
+          },
+        },
+      },
+    });
+
+    return NextResponse.json({
+      message: "Resource details updated successfully!",
+      resource: {
+        ...updated,
+        fileUrl: `/api/resources/${updated.id}/file`,
+      },
+    });
+  } catch (error) {
+    console.error("Update resource error:", error);
+    return NextResponse.json({ error: "Failed to update resource" }, { status: 500 });
   }
 }
 

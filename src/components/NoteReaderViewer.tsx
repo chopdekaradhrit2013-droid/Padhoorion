@@ -49,19 +49,34 @@ export function NoteReaderViewer({
   const isPdf = isPdfFile(fileName, fileType);
   const isImage = isImageFile(fileName, fileType);
   const isText = isTextPreviewable(fileName, fileType);
+  const isDocx =
+    fileName.toLowerCase().endsWith(".docx") ||
+    (fileType || "").includes(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    );
   const badge = getDisplayFileBadge(fileName, fileType);
+  const [docxHtml, setDocxHtml] = useState<string | null>(null);
 
   useEffect(() => {
     setLoadFailed(false);
     setTextContent(null);
+    setDocxHtml(null);
 
     if (isText) {
       fetch(fileUrl)
         .then((r) => (r.ok ? r.text() : Promise.reject(new Error("Load error"))))
         .then((txt) => setTextContent(txt.slice(0, 100_000)))
         .catch(() => setLoadFailed(true));
+    } else if (isDocx) {
+      const previewEndpoint = fileUrl.endsWith("/file")
+        ? fileUrl.replace(/\/file$/, "/preview-docx")
+        : fileUrl;
+      fetch(previewEndpoint)
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("DOCX preview error"))))
+        .then((data) => setDocxHtml(data?.html || "<p><em>Empty document.</em></p>"))
+        .catch(() => setLoadFailed(true));
     }
-  }, [fileUrl, isText]);
+  }, [fileUrl, isText, isDocx]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -119,7 +134,7 @@ export function NoteReaderViewer({
           <span className="font-bold text-slate-800 dark:text-stone-100 truncate max-w-xs sm:max-w-md">
             {fileName}
           </span>
-          {(isPdf || isImage) && (
+          {(isPdf || isImage || isDocx) && (
             <span className="px-2 py-0.5 rounded-full bg-slate-200 dark:bg-stone-700 text-[10px] font-mono text-slate-700 dark:text-stone-300">
               {zoom}%
             </span>
@@ -127,7 +142,7 @@ export function NoteReaderViewer({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
-          {(isPdf || isImage) && (
+          {(isPdf || isImage || isDocx) && (
             <div className="flex items-center rounded-lg bg-white dark:bg-stone-700 border border-slate-200 dark:border-stone-600 shadow-2xs">
               <button
                 type="button"
@@ -254,6 +269,23 @@ export function NoteReaderViewer({
               }}
               className="max-h-[750px] w-auto object-contain rounded-xl shadow-lg border border-slate-200 dark:border-stone-800"
             />
+          </div>
+        ) : isDocx ? (
+          <div
+            className="w-full max-h-[700px] overflow-auto bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-800 rounded-xl p-6 sm:p-8 shadow-sm text-left"
+            style={{
+              filter: inverted ? "invert(92%) hue-rotate(180deg)" : "none",
+              fontSize: `${Math.max(85, zoom)}%`,
+            }}
+          >
+            {docxHtml === null ? (
+              <p className="text-xs text-slate-400">Rendering Word document preview...</p>
+            ) : (
+              <div
+                className="docx-reader prose prose-sm sm:prose max-w-none text-slate-800 dark:text-stone-200 [&_h1]:text-xl [&_h1]:font-extrabold [&_h1]:mb-3 [&_h2]:text-lg [&_h2]:font-bold [&_h2]:mt-4 [&_h2]:mb-2 [&_h3]:text-base [&_h3]:font-bold [&_h3]:mt-3 [&_p]:mb-2.5 [&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-2.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-2.5 [&_table]:w-full [&_table]:border-collapse [&_th]:border [&_th]:border-slate-300 [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:bg-slate-100 [&_td]:border [&_td]:border-slate-300 [&_td]:px-2.5 [&_td]:py-1.5"
+                dangerouslySetInnerHTML={{ __html: docxHtml }}
+              />
+            )}
           </div>
         ) : isText ? (
           <div className="w-full max-h-[650px] overflow-auto bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-800 rounded-xl p-5 shadow-sm text-left">

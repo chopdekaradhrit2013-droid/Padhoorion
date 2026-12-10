@@ -60,12 +60,29 @@ export async function GET(
       return new NextResponse(new Uint8Array(buffer), { status: 200, headers });
     }
 
-    // 2. Remote URL Handling
+    // 2. Remote URL Handling (stream with attachment header so original filename downloads cleanly)
     if (existing.fileUrl.startsWith("http://") || existing.fileUrl.startsWith("https://")) {
       await prisma.resource.update({
         where: { id },
         data: { downloadsCount: { increment: 1 } },
       });
+      try {
+        const upstream = await fetch(existing.fileUrl);
+        if (upstream.ok) {
+          const remoteBuffer = Buffer.from(await upstream.arrayBuffer());
+          const headers = new Headers();
+          headers.set("Content-Type", upstream.headers.get("content-type") || mimeType);
+          headers.set(
+            "Content-Disposition",
+            `attachment; filename="${encodeURIComponent(fileName)}"; filename*=UTF-8''${encodeURIComponent(fileName)}`
+          );
+          headers.set("Content-Length", remoteBuffer.length.toString());
+          headers.set("Cache-Control", "no-store, max-age=0");
+          return new NextResponse(new Uint8Array(remoteBuffer), { status: 200, headers });
+        }
+      } catch {
+        // Fallback to direct redirect if upstream proxy fails
+      }
       return NextResponse.redirect(existing.fileUrl, 302);
     }
 

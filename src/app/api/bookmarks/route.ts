@@ -52,7 +52,21 @@ export async function GET() {
       },
     });
 
-    const resources = bookmarks.map((b) => b.resource);
+    const resourceIds = bookmarks.map((b) => b.resource.id);
+    const likedRows =
+      resourceIds.length > 0
+        ? await prisma.like.findMany({
+            where: { userId: user.id, resourceId: { in: resourceIds } },
+            select: { resourceId: true },
+          })
+        : [];
+    const likedSet = new Set(likedRows.map((l) => l.resourceId));
+
+    const resources = bookmarks.map((b) => ({
+      ...b.resource,
+      isLiked: likedSet.has(b.resource.id),
+      isBookmarked: true,
+    }));
 
     return NextResponse.json({ resources });
   } catch (error) {

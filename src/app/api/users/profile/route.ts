@@ -40,6 +40,14 @@ export async function GET(request: Request) {
             likes: true,
           },
         },
+        comments: {
+          where: { isHelpfulSolution: true },
+          select: { id: true },
+        },
+        requestResponses: {
+          where: { isHelpfulSolution: true },
+          select: { id: true },
+        },
         resources: {
           orderBy: { createdAt: "desc" },
           take: 20,
@@ -99,7 +107,13 @@ export async function GET(request: Request) {
 
     const uploadsCount = user._count.resources;
     const commentsCount = user._count.comments;
-    const points = uploadsCount * 25 + downloadsCount * 5 + likesCount * 10 + commentsCount * 3;
+    const helpfulCount = (user.comments?.length || 0) + (user.requestResponses?.length || 0);
+    const points =
+      uploadsCount * 25 +
+      helpfulCount * 15 +
+      downloadsCount * 5 +
+      likesCount * 10 +
+      commentsCount * 3;
 
     const badges = computeStudentBadges({
       uploadsCount,
@@ -108,6 +122,7 @@ export async function GET(request: Request) {
       downloadsCount,
       likesCount,
       commentsCount,
+      helpfulCount,
     });
 
     return NextResponse.json({
@@ -116,6 +131,7 @@ export async function GET(request: Request) {
         points,
         downloadsCount,
         likesCount,
+        helpfulCount,
         badges,
       },
     });

@@ -54,7 +54,42 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json({ requests });
+    // Resolve linked resources referenced on fulfilled requests or replies
+    const linkedIds = Array.from(
+      new Set(
+        requests.flatMap((req) => [
+          ...(req.fulfilledNoteId ? [req.fulfilledNoteId] : []),
+          ...req.responses.map((r) => r.resourceId).filter((id): id is string => Boolean(id)),
+        ])
+      )
+    );
+
+    const linkedResources =
+      linkedIds.length > 0
+        ? await prisma.resource.findMany({
+            where: { id: { in: linkedIds } },
+            select: {
+              id: true,
+              title: true,
+              grade: true,
+              subject: true,
+              category: true,
+              fileName: true,
+            },
+          })
+        : [];
+    const resourceMap = new Map(linkedResources.map((res) => [res.id, res]));
+
+    const enrichedRequests = requests.map((req) => ({
+      ...req,
+      fulfilledNote: req.fulfilledNoteId ? resourceMap.get(req.fulfilledNoteId) || null : null,
+      responses: req.responses.map((resp) => ({
+        ...resp,
+        linkedResource: resp.resourceId ? resourceMap.get(resp.resourceId) || null : null,
+      })),
+    }));
+
+    return NextResponse.json({ requests: enrichedRequests });
   } catch (error) {
     console.error("Fetch note requests error:", error);
     return NextResponse.json({ error: "Failed to fetch note requests" }, { status: 500 });

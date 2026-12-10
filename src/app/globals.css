@@ -79,6 +79,69 @@ body {
   background-size: 24px 24px;
 }
 
+.dark body {
+  background-image: radial-gradient(#3a3a35 0.75px, transparent 0.75px);
+}
+
+/* Warm Night Study Mode overrides across logged-in cards, inputs, and pages (excludes landing page) */
+.dark .bg-white:not(.landing-surface *),
+.dark .bg-white\/95:not(.landing-surface *),
+.dark .bg-white\/90:not(.landing-surface *) {
+  background-color: #262624 !important;
+}
+
+.dark .bg-slate-50:not(.landing-surface *),
+.dark .bg-slate-50\/70:not(.landing-surface *),
+.dark .bg-slate-50\/50:not(.landing-surface *) {
+  background-color: #1f1f1d !important;
+}
+
+.dark .bg-slate-100:not(.landing-surface *),
+.dark .bg-slate-100\/60:not(.landing-surface *),
+.dark .bg-slate-200\/70:not(.landing-surface *) {
+  background-color: #30302d !important;
+}
+
+.dark .bg-indigo-50:not(.landing-surface *),
+.dark .bg-indigo-50\/60:not(.landing-surface *) {
+  background-color: #2d2a3d !important;
+}
+
+.dark .text-slate-900:not(.landing-surface *),
+.dark .text-slate-800:not(.landing-surface *),
+.dark .text-\[\#1c1917\]:not(.landing-surface *) {
+  color: #f5f4ee !important;
+}
+
+.dark .text-slate-700:not(.landing-surface *),
+.dark .text-slate-600:not(.landing-surface *) {
+  color: #d6d3cd !important;
+}
+
+.dark .text-slate-500:not(.landing-surface *),
+.dark .text-slate-400:not(.landing-surface *) {
+  color: #a6a39a !important;
+}
+
+.dark .border-slate-200:not(.landing-surface *),
+.dark .border-slate-200\/80:not(.landing-surface *),
+.dark .border-slate-100:not(.landing-surface *) {
+  border-color: #3e3e38 !important;
+}
+
+.dark input:not(.landing-surface *):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.dark textarea:not(.landing-surface *),
+.dark select:not(.landing-surface *) {
+  background-color: #1c1c1a !important;
+  color: #f5f4ee !important;
+  border-color: #464640 !important;
+}
+
+.dark input::placeholder:not(.landing-surface *),
+.dark textarea::placeholder:not(.landing-surface *) {
+  color: #8f8c83 !important;
+}
+
 /* Claude smooth scrollbar */
 ::-webkit-scrollbar {
   width: 7px;

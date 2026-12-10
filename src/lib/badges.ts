@@ -10,6 +10,7 @@ export interface StudentStats {
   downloadsCount: number;
   likesCount: number;
   commentsCount: number;
+  helpfulCount?: number;
 }
 
 export interface StudentBadge {
@@ -80,6 +81,16 @@ export function computeStudentBadges(userStats: StudentStats): StudentBadge[] {
       icon: "💡",
       desc: "Actively answered doubts and shared tips in note discussions",
       color: "bg-teal-100 text-teal-900 border-teal-300",
+    });
+  }
+
+  if ((userStats.helpfulCount || 0) >= 1) {
+    badges.push({
+      id: "verified_problem_solver",
+      label: "Doubt Solver",
+      icon: "✅",
+      desc: "Earned Helpful Solution checkmarks from classmates",
+      color: "bg-emerald-100 text-emerald-900 border-emerald-300",
     });
   }
 

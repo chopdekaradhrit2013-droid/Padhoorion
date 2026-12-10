@@ -95,7 +95,7 @@ export function LandingPage() {
   ];
 
   return (
-    <KineticGrid globalColor="terracotta" className="-m-4 sm:-m-6 lg:-m-8">
+    <KineticGrid globalColor="terracotta" className="-m-4 sm:-m-6 lg:-m-8 landing-surface">
       <div className="relative text-[#292524] px-4 sm:px-6 lg:px-8 py-10 sm:py-16 max-w-6xl mx-auto space-y-20 sm:space-y-28">
         {/* HERO SECTION */}
         <section className="text-center space-y-8 pt-4 sm:pt-8">

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAuthUserFromRequest } from "@/lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +92,34 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json({ resources });
+    const currentUser = await getAuthUserFromRequest();
+    const resourceIds = resources.map((r) => r.id);
+
+    let likedSet = new Set<string>();
+    let bookmarkedSet = new Set<string>();
+
+    if (currentUser && resourceIds.length > 0) {
+      const [likes, bookmarks] = await Promise.all([
+        prisma.like.findMany({
+          where: { userId: currentUser.id, resourceId: { in: resourceIds } },
+          select: { resourceId: true },
+        }),
+        prisma.bookmark.findMany({
+          where: { userId: currentUser.id, resourceId: { in: resourceIds } },
+          select: { resourceId: true },
+        }),
+      ]);
+      likedSet = new Set(likes.map((l) => l.resourceId));
+      bookmarkedSet = new Set(bookmarks.map((b) => b.resourceId));
+    }
+
+    const enrichedResources = resources.map((r) => ({
+      ...r,
+      isLiked: likedSet.has(r.id),
+      isBookmarked: bookmarkedSet.has(r.id),
+    }));
+
+    return NextResponse.json({ resources: enrichedResources });
   } catch (error) {
     console.error("List resources error:", error);
     return NextResponse.json({ error: "Failed to fetch resources" }, { status: 500 });

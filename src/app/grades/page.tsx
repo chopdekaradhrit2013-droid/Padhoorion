@@ -17,12 +17,21 @@ function ExploreGradesContent() {
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get("search") || "";
   const initialSort = searchParams.get("sortBy") || "newest";
+  const initialSubject = searchParams.get("subject") || "all";
+  const initialGrade = searchParams.get("grade") || "all";
 
-  const [selectedGrade, setSelectedGrade] = useState<string>("all");
+  const [selectedGrade, setSelectedGrade] = useState<string>(initialGrade);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
-  const [selectedSubject, setSelectedSubject] = useState<string>("all");
+  const [selectedSubject, setSelectedSubject] = useState<string>(initialSubject);
   const [search, setSearch] = useState(initialSearch);
   const [sortBy, setSortBy] = useState(initialSort);
+
+  useEffect(() => {
+    const paramSubject = searchParams.get("subject");
+    const paramGrade = searchParams.get("grade");
+    if (paramSubject) setSelectedSubject(paramSubject);
+    if (paramGrade) setSelectedGrade(paramGrade);
+  }, [searchParams]);
   const [resources, setResources] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
