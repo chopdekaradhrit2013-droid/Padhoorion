@@ -80,6 +80,11 @@ function UploadContent() {
   const [statusStep, setStatusStep] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [aiReviewNotice, setAiReviewNotice] = useState<{
+    title: string;
+    reason: string;
+    resourceId: string;
+  } | null>(null);
 
   useEffect(() => {
     fetch("/api/upload-token")
@@ -244,6 +249,7 @@ function UploadContent() {
     if (attachedFiles.length === 0) return;
     setIsSubmitting(true);
     setError(null);
+    setAiReviewNotice(null);
     setUploadProgress(0);
 
     try {
@@ -330,6 +336,24 @@ function UploadContent() {
           throw new Error("Your session expired. Please log in again.");
         }
         throw new Error(data.error || `Upload failed (HTTP ${uploadResStatus}). Please try again.`);
+      }
+
+      if (uploadResStatus === 202 || data?.pendingReview) {
+        setShowConfirmModal(false);
+        setAiReviewNotice({
+          title: title.trim(),
+          reason:
+            data?.aiScan?.reason ||
+            "Content appeared unrelated to school or studies.",
+          resourceId: data?.resource?.id || "",
+        });
+        setAttachedFiles([]);
+        setTitle("");
+        setDescription("");
+        setChapter("");
+        setTopic("");
+        setTags("");
+        return;
       }
 
       if (paramRequestId && data?.resource?.id) {
@@ -461,6 +485,43 @@ function UploadContent() {
           <div className="mb-4 p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm rounded-xl flex items-center gap-2 font-medium">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {aiReviewNotice && (
+          <div className="mb-5 p-4 bg-amber-50 border-2 border-amber-300 text-amber-950 rounded-2xl space-y-2 shadow-sm">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-extrabold text-sm">
+                  Not Related to School or Studies — Sent to Admin Review Queue
+                </div>
+                <p className="text-xs leading-relaxed text-amber-900">
+                  Our AI content checker flagged <strong>&ldquo;{aiReviewNotice.title}&rdquo;</strong> as not related to school or studies:{" "}
+                  <span className="font-semibold">{aiReviewNotice.reason}</span>
+                </p>
+                <p className="text-xs leading-relaxed text-amber-900">
+                  Your submission has been forwarded to the Admin for checking before it can go live.{" "}
+                  <strong>If the admin confirms it is not study-related, your account will receive a warning.</strong>
+                </p>
+                <div className="pt-1 flex flex-wrap gap-2">
+                  <Link
+                    href="/my-uploads"
+                    className="px-3 py-1.5 rounded-lg bg-amber-200/80 hover:bg-amber-300 text-amber-950 text-xs font-bold transition"
+                  >
+                    View Status in My Uploads
+                  </Link>
+                  {aiReviewNotice.resourceId && (
+                    <Link
+                      href={`/resource/${aiReviewNotice.resourceId}`}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-bold transition"
+                    >
+                      Inspect Submission
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

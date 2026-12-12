@@ -30,6 +30,8 @@ export async function GET(
         fileType: true,
         fileSize: true,
         tags: true,
+        moderationStatus: true,
+        aiFlagReason: true,
         authorId: true,
         authorGradeAtPublish: true,
         viewsCount: true,
@@ -86,6 +88,13 @@ export async function GET(
 
     if (!resource) {
       return NextResponse.json({ error: "Resource not found" }, { status: 404 });
+    }
+
+    if (
+      resource.moderationStatus !== "APPROVED" &&
+      (!currentUser || (currentUser.id !== resource.authorId && currentUser.role !== "ADMIN"))
+    ) {
+      return forbiddenResponse("This upload is currently pending admin review.");
     }
 
     // Increment view count asynchronously

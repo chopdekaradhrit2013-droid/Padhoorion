@@ -24,6 +24,7 @@ export async function GET(request: Request) {
         role: true,
         createdAt: true,
         resources: {
+          where: { moderationStatus: "APPROVED" },
           select: {
             id: true,
             subject: true,
@@ -61,7 +62,7 @@ export async function GET(request: Request) {
         if (["Physics", "Chemistry", "Biology", "Science"].includes(r.subject)) scienceUploads++;
       });
 
-      const uploadsCount = u._count.resources;
+      const uploadsCount = u.resources.length;
       const commentsCount = u._count.comments;
       const helpfulCount = (u.comments?.length || 0) + (u.requestResponses?.length || 0);
 

@@ -20,16 +20,18 @@ export async function GET() {
       totalComments,
       pendingReportsCount,
       activeAnnouncementsCount,
+      pendingAiReviewsCount,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.user.count({ where: { isBanned: false } }),
       prisma.user.count({ where: { warningCount: { gt: 0 }, isBanned: false } }),
       prisma.user.count({ where: { isBanned: true } }),
       prisma.user.count({ where: { role: "ADMIN" } }),
-      prisma.resource.count(),
+      prisma.resource.count({ where: { moderationStatus: "APPROVED" } }),
       prisma.comment.count(),
       prisma.report.count({ where: { status: "PENDING" } }),
       prisma.announcement.count({ where: { isActive: true } }),
+      prisma.resource.count({ where: { moderationStatus: "PENDING_ADMIN_REVIEW" } }),
     ]);
 
     return NextResponse.json({
@@ -43,6 +45,7 @@ export async function GET() {
         totalComments,
         pendingReportsCount,
         activeAnnouncementsCount,
+        pendingAiReviewsCount,
         isEphemeralSqlite: isEphemeralVercelSqlite(),
       },
     });

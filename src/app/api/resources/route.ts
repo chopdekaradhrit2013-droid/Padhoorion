@@ -17,6 +17,17 @@ export async function GET(request: Request) {
     const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "50", 10) || 50, 1), 100);
 
     const where: any = {};
+    const viewer = await getAuthUserFromRequest();
+    const isOwnMyUploads = Boolean(authorId && viewer && viewer.id === authorId);
+    const requestedModStatus = searchParams.get("moderationStatus");
+
+    if (viewer?.role === "ADMIN" && requestedModStatus === "all") {
+      // Admin viewing all moderation statuses
+    } else if (viewer?.role === "ADMIN" && requestedModStatus === "PENDING_ADMIN_REVIEW") {
+      where.moderationStatus = "PENDING_ADMIN_REVIEW";
+    } else if (!isOwnMyUploads) {
+      where.moderationStatus = "APPROVED";
+    }
 
     if (grade && grade !== "all") {
       where.grade = grade;
@@ -76,6 +87,8 @@ export async function GET(request: Request) {
         fileType: true,
         fileSize: true,
         tags: true,
+        moderationStatus: true,
+        aiFlagReason: true,
         viewsCount: true,
         downloadsCount: true,
         createdAt: true,

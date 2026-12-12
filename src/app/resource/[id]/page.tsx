@@ -307,6 +307,21 @@ export default function ResourceDetailPage() {
 
   return (
     <div className="space-y-8 animate-fade-in max-w-5xl mx-auto">
+      {resource.moderationStatus === "PENDING_ADMIN_REVIEW" && (
+        <div className="p-4 bg-amber-50 border-2 border-amber-300 rounded-2xl text-xs text-amber-950 flex items-start gap-2.5 shadow-xs">
+          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <div className="font-extrabold text-sm">
+              Pending Admin Study Check (Hidden from Public Feeds)
+            </div>
+            <p className="leading-relaxed">
+              Our AI scanner flagged this upload as potentially unrelated to school or studies:{" "}
+              <strong>{resource.aiFlagReason || "Awaiting admin verification."}</strong>
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Top Breadcrumbs */}
       <div className="flex items-center justify-between">
         <Link

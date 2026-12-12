@@ -746,6 +746,109 @@ async function runTests() {
       await request('DELETE', `/api/requests?id=${peReq.data.request.id}`, null, { Cookie: studentBCookie });
     }
 
+    console.log('\n--- SUITE 25: AI Study Relevance Scanner, Admin Check Queue & Auto-Warning ---');
+    const fdOffTopic = new FormData();
+    fdOffTopic.append('title', 'Valorant Meme Compilation & Gaming Clips');
+    fdOffTopic.append('description', 'Funny minecraft prank and tiktok gaming memes');
+    fdOffTopic.append('grade', '8th Grade');
+    fdOffTopic.append('category', 'Notebook');
+    fdOffTopic.append('subject', 'Computers');
+    fdOffTopic.append('chapter', 'Gaming');
+    fdOffTopic.append('topic', 'Memes');
+    fdOffTopic.append('file', new Blob([Buffer.from('Subscribe to my gaming channel memes lol')], { type: 'text/plain' }), 'gaming_memes.txt');
+
+    const offTopicRes = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdOffTopic,
+    });
+    const offTopicJson = await offTopicRes.json();
+    const flaggedId = offTopicJson.resource?.id;
+    assert(
+      offTopicRes.status === 202 &&
+      offTopicJson.pendingReview === true &&
+      offTopicJson.aiScan?.isStudyRelated === false &&
+      offTopicJson.resource?.moderationStatus === 'PENDING_ADMIN_REVIEW',
+      'AI flags non-study upload (202) and routes it to Admin Review Queue'
+    );
+    if (flaggedId) createdResourceIds.push(flaggedId);
+
+    const pubListAfterFlag = await request('GET', '/api/resources?limit=50', null, { Cookie: studentCCookie });
+    assert(
+      !(pubListAfterFlag.data.resources || []).some((r) => r.id === flaggedId),
+      'AI-flagged upload is hidden from public student feeds while pending review'
+    );
+
+    const peerBlockDetail = await request('GET', `/api/resources/${flaggedId}`, null, { Cookie: studentCCookie });
+    assert(peerBlockDetail.status === 403, 'Other students cannot view pending AI-flagged upload (403)');
+
+    const adminQueue = await request('GET', '/api/admin/pending-reviews', null, { Cookie: adminCookie });
+    assert(
+      adminQueue.status === 200 &&
+      (adminQueue.data.pendingResources || []).some((r) => r.id === flaggedId && Boolean(r.aiFlagReason)),
+      'Admin Review Queue shows the AI-flagged upload and explanation'
+    );
+
+    const rejectWarnRes = await request(
+      'POST',
+      '/api/admin/pending-reviews',
+      {
+        resourceId: flaggedId,
+        decision: 'reject_warn',
+        reason: 'Confirmed not related to school or studies.',
+      },
+      { Cookie: adminCookie }
+    );
+    assert(
+      rejectWarnRes.status === 200 &&
+      rejectWarnRes.data.warningIssued === true &&
+      rejectWarnRes.data.warningCount === 1,
+      'Admin rejecting non-study upload automatically issues a moderation warning to uploader'
+    );
+
+    const warnedMe = await request('GET', '/api/auth/me', null, { Cookie: studentBCookie });
+    assert(
+      warnedMe.data.user?.warningCount === 1 &&
+      warnedMe.data.user?.lastWarningReason?.includes('not related to school'),
+      'Flagged student session reflects the new warning immediately'
+    );
+
+    // Second AI-flagged case where Admin overrides & approves as study material
+    const fdFalsePos = new FormData();
+    fdFalsePos.append('title', 'Geometry & Minecraft Pixel Art Ratios');
+    fdFalsePos.append('description', 'Proportion scaling classroom math activity');
+    fdFalsePos.append('grade', '8th Grade');
+    fdFalsePos.append('category', 'Worksheet');
+    fdFalsePos.append('subject', 'Maths');
+    fdFalsePos.append('chapter', 'Ch 5 Ratios');
+    fdFalsePos.append('topic', 'Proportional Scale');
+    fdFalsePos.append('file', new Blob([Buffer.from('Ratio scaling 1:16 worksheet exercises')], { type: 'text/plain' }), 'scale_math.txt');
+
+    const fpUpload = await fetch(`${BASE_URL}/api/resources/upload`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdFalsePos,
+    });
+    const fpJson = await fpUpload.json();
+    const fpId = fpJson.resource?.id;
+    assert(fpUpload.status === 202 && fpId, 'Borderline upload held for Admin check (202)');
+    if (fpId) createdResourceIds.push(fpId);
+
+    const approveFp = await request(
+      'POST',
+      '/api/admin/pending-reviews',
+      { resourceId: fpId, decision: 'approve' },
+      { Cookie: adminCookie }
+    );
+    assert(approveFp.status === 200 && approveFp.data.approved === true, 'Admin can approve a valid study upload');
+
+    const pubListAfterApprove = await request('GET', '/api/resources?limit=50', null, { Cookie: studentCCookie });
+    assert(
+      (pubListAfterApprove.data.resources || []).some((r) => r.id === fpId),
+      'Approved upload immediately appears in public study feeds'
+    );
+    await request('DELETE', `/api/resources/${fpId}`, null, { Cookie: adminCookie });
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAuthUserFromRequest, forbiddenResponse } from "@/lib/server-auth";
 import fs from "fs/promises";
 import path from "path";
 
@@ -32,11 +33,20 @@ export async function GET(
         fileUrl: true,
         fileName: true,
         fileType: true,
+        moderationStatus: true,
+        authorId: true,
       },
     });
 
     if (!resource) {
       return NextResponse.json({ error: "Resource not found" }, { status: 404 });
+    }
+
+    if (resource.moderationStatus !== "APPROVED") {
+      const currentUser = await getAuthUserFromRequest();
+      if (!currentUser || (currentUser.id !== resource.authorId && currentUser.role !== "ADMIN")) {
+        return forbiddenResponse("This upload is pending admin review.");
+      }
     }
 
     const url = new URL(request.url);

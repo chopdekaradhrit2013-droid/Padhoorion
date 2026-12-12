@@ -61,6 +61,8 @@ model Resource {
   tags                 String?    // comma-separated tags
   authorId             String
   authorGradeAtPublish String     // Snapshot of author grade at upload time
+  moderationStatus     String     @default("APPROVED") // "APPROVED" | "PENDING_ADMIN_REVIEW"
+  aiFlagReason         String?    // Explanation when AI flags upload for admin review
   viewsCount           Int        @default(0)
   downloadsCount       Int        @default(0)
   createdAt            DateTime   @default(now())

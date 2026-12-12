@@ -39,6 +39,7 @@ export default async function HomePage() {
     gradeCounts,
   ] = await Promise.all([
     prisma.resource.findMany({
+      where: { moderationStatus: "APPROVED" },
       orderBy: { createdAt: "desc" },
       take: 6,
       select: {
@@ -75,6 +76,7 @@ export default async function HomePage() {
       },
     }),
     prisma.resource.findMany({
+      where: { moderationStatus: "APPROVED" },
       orderBy: { downloadsCount: "desc" },
       take: 6,
       select: {
@@ -111,6 +113,7 @@ export default async function HomePage() {
       },
     }),
     prisma.comment.findMany({
+      where: { resource: { moderationStatus: "APPROVED" } },
       orderBy: { createdAt: "desc" },
       take: 5,
       include: {
@@ -134,7 +137,9 @@ export default async function HomePage() {
     }),
     Promise.all(
       GRADES.map(async (grade) => {
-        const count = await prisma.resource.count({ where: { grade } });
+        const count = await prisma.resource.count({
+          where: { grade, moderationStatus: "APPROVED" },
+        });
         return { grade, count };
       })
     ),

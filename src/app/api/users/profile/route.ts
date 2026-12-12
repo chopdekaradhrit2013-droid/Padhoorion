@@ -49,6 +49,7 @@ export async function GET(request: Request) {
           select: { id: true },
         },
         resources: {
+          where: { moderationStatus: "APPROVED" },
           orderBy: { createdAt: "desc" },
           take: 20,
           select: {

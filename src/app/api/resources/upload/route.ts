@@ -9,6 +9,7 @@ import {
   MIME_BY_EXTENSION,
   getFileExtension,
 } from "@/lib/file-types";
+import { scanStudyContent } from "@/lib/study-scanner";
 import { PDFDocument } from "pdf-lib";
 import path from "path";
 import fs from "fs/promises";
@@ -197,6 +198,7 @@ export async function POST(request: Request) {
     let finalFileName = "";
     let finalMimeType = "";
     let finalFileSize = 0;
+    let scanBuffer: Buffer | undefined;
 
     if (directBlobUrl) {
       if (!/^https:\/\//i.test(directBlobUrl)) {
@@ -270,6 +272,8 @@ export async function POST(request: Request) {
         finalFileSize = target.size;
       }
 
+      scanBuffer = buffer;
+
       const safeDiskName =
         finalFileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "study_resource";
 
@@ -290,6 +294,24 @@ export async function POST(request: Request) {
       }
     }
 
+    const aiScan = await scanStudyContent({
+      title,
+      description,
+      subject,
+      grade,
+      category,
+      chapter,
+      topic,
+      tags,
+      fileName: finalFileName,
+      fileType: finalMimeType,
+      buffer: scanBuffer,
+    });
+
+    const isApproved = aiScan.isStudyRelated;
+    const moderationStatus = isApproved ? "APPROVED" : "PENDING_ADMIN_REVIEW";
+    const aiFlagReason = isApproved ? null : aiScan.reason;
+
     const resource = await prisma.resource.create({
       data: {
         title,
@@ -304,6 +326,8 @@ export async function POST(request: Request) {
         fileName: finalFileName,
         fileType: finalMimeType,
         fileSize: finalFileSize,
+        moderationStatus,
+        aiFlagReason,
         authorId: user.id,
         authorGradeAtPublish: user.grade,
       },
@@ -319,26 +343,64 @@ export async function POST(request: Request) {
       },
     });
 
-    await prisma.activity.create({
-      data: {
-        userId: user.id,
-        type: "UPLOAD",
-        title: `Uploaded ${category}`,
-        description: `${title} (${grade} • ${subject})`,
-        gradeAtTime: user.grade,
-        targetId: resource.id,
-      },
+    if (isApproved) {
+      await prisma.activity.create({
+        data: {
+          userId: user.id,
+          type: "UPLOAD",
+          title: `Uploaded ${category}`,
+          description: `${title} (${grade} • ${subject})`,
+          gradeAtTime: user.grade,
+          targetId: resource.id,
+        },
+      });
+
+      return NextResponse.json(
+        {
+          message: "Resource uploaded successfully!",
+          pendingReview: false,
+          aiScan,
+          resource: {
+            ...resource,
+            fileUrl: `/api/resources/${resource.id}/file`,
+          },
+        },
+        { status: 201 }
+      );
+    }
+
+    // Notify all Admins that AI flagged a non-study submission for manual checking
+    const admins = await prisma.user.findMany({
+      where: { role: "ADMIN" },
+      select: { id: true },
     });
+
+    if (admins.length > 0) {
+      await prisma.notification.createMany({
+        data: admins.map((adm) => ({
+          userId: adm.id,
+          actorId: user.id,
+          type: "MODERATION",
+          title: "AI Flagged Upload for Checking",
+          message: `${user.username} tried to upload "${title}" (${subject}). AI Flag: ${aiScan.reason}`,
+          link: "/admin",
+          isRead: false,
+        })),
+      });
+    }
 
     return NextResponse.json(
       {
-        message: "Resource uploaded successfully!",
+        message:
+          "Notice: AI detected that this upload does not appear related to school or studies. It has been sent to the Admin Review Queue for checking before going live.",
+        pendingReview: true,
+        aiScan,
         resource: {
           ...resource,
           fileUrl: `/api/resources/${resource.id}/file`,
         },
       },
-      { status: 201 }
+      { status: 202 }
     );
   } catch (error: any) {
     console.error("Upload resource error:", error);

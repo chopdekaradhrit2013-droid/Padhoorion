@@ -37,6 +37,8 @@ interface ResourceCardProps {
     fileUrl?: string;
     viewsCount?: number;
     downloadsCount?: number;
+    moderationStatus?: string;
+    aiFlagReason?: string | null;
     isLiked?: boolean;
     isBookmarked?: boolean;
     createdAt: string | Date;
@@ -170,6 +172,11 @@ export function ResourceCard({ resource }: ResourceCardProps) {
             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 dark:bg-stone-800 text-slate-700 dark:text-stone-300">
               {resource.subject}
             </span>
+            {resource.moderationStatus === "PENDING_ADMIN_REVIEW" && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                Pending Admin Check
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1 text-xs text-slate-400">
