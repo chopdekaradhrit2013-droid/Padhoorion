@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { hashPassword, createSessionToken, COOKIE_NAME } from "@/lib/auth";
 import { GRADES } from "@/lib/constants";
 import { ensureAdminBootstrapped } from "@/lib/bootstrap-admin";
+import { isValidStoredAvatarValue } from "@/lib/avatar-upload";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (typeof avatarUrl === "string" && avatarUrl.trim() && !isValidStoredAvatarValue(avatarUrl.trim())) {
+      return NextResponse.json(
+        { error: "Profile picture must be an uploaded PNG, JPG, WEBP, or GIF image." },
+        { status: 400 }
+      );
+    }
+
     const passwordHash = await hashPassword(password);
 
     const user = await prisma.user.create({
@@ -96,7 +104,7 @@ export async function POST(request: Request) {
         email: cleanEmail,
         passwordHash,
         grade,
-        avatarUrl: avatarUrl || null,
+        avatarUrl: typeof avatarUrl === "string" && avatarUrl.trim() ? avatarUrl.trim() : null,
         role: "STUDENT",
         isVerified: true,
         verificationToken: null,

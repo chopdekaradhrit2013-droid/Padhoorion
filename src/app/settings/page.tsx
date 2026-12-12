@@ -14,7 +14,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { GRADES, GradeType } from "@/lib/constants";
 import { GradeTag } from "@/components/GradeTag";
-import { UserAvatar } from "@/components/UserAvatar";
+import { AvatarPicker } from "@/components/AvatarPicker";
 
 export default function SettingsPage() {
   const { user, loading: authLoading, refreshUser } = useAuth();
@@ -39,7 +39,31 @@ export default function SettingsPage() {
   }, [user]);
 
   if (authLoading) {
-    return (
+    const handleAvatarChange = async (nextAvatarDataUrl: string) => {
+    setAvatarUrl(nextAvatarDataUrl);
+    setProfileLoading(true);
+    setProfileMessage(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/users/update-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio, avatarUrl: nextAvatarDataUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update profile picture.");
+      }
+      setProfileMessage(nextAvatarDataUrl ? "Profile picture saved!" : "Profile picture removed.");
+      await refreshUser();
+    } catch (err: any) {
+      setError(err.message || "Failed to update profile picture.");
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  return (
       <div className="p-12 text-center text-sm text-slate-500 font-medium">
         Loading your settings...
       </div>
@@ -47,7 +71,31 @@ export default function SettingsPage() {
   }
 
   if (!user) {
-    return (
+    const handleAvatarChange = async (nextAvatarDataUrl: string) => {
+    setAvatarUrl(nextAvatarDataUrl);
+    setProfileLoading(true);
+    setProfileMessage(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/users/update-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio, avatarUrl: nextAvatarDataUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update profile picture.");
+      }
+      setProfileMessage(nextAvatarDataUrl ? "Profile picture saved!" : "Profile picture removed.");
+      await refreshUser();
+    } catch (err: any) {
+      setError(err.message || "Failed to update profile picture.");
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  return (
       <div className="p-8 text-center bg-white border border-slate-200 rounded-2xl max-w-md mx-auto my-8">
         <p className="text-sm text-slate-500 mb-3">Please log in to manage your profile and academic progression.</p>
         <button
@@ -111,6 +159,30 @@ export default function SettingsPage() {
       await refreshUser();
     } catch (err: any) {
       setError(err.message || "Failed to update profile.");
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const handleAvatarChange = async (nextAvatarDataUrl: string) => {
+    setAvatarUrl(nextAvatarDataUrl);
+    setProfileLoading(true);
+    setProfileMessage(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/users/update-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio, avatarUrl: nextAvatarDataUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to update profile picture.");
+      }
+      setProfileMessage(nextAvatarDataUrl ? "Profile picture saved!" : "Profile picture removed.");
+      await refreshUser();
+    } catch (err: any) {
+      setError(err.message || "Failed to update profile picture.");
     } finally {
       setProfileLoading(false);
     }
@@ -232,22 +304,15 @@ export default function SettingsPage() {
 
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-              Profile Picture URL
+              Profile Picture
             </label>
-            <div className="flex items-center gap-3">
-              <input
-                type="url"
-                value={avatarUrl}
-                onChange={(e) => setAvatarUrl(e.target.value)}
-                placeholder="https://... (or leave empty to show first initial)"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white"
-              />
-              <UserAvatar
-                name={user.username}
-                avatarUrl={avatarUrl.trim() || undefined}
-                size="md"
-              />
-            </div>
+            <AvatarPicker
+              username={user.username}
+              value={avatarUrl}
+              onChange={handleAvatarChange}
+              size="lg"
+              helperText="Upload a PNG, JPG, JPEG, WEBP, or GIF photo directly from your device."
+            />
           </div>
 
           <div className="flex justify-end pt-2">

@@ -10,7 +10,6 @@ import {
   User,
   Mail,
   GraduationCap,
-  Image,
   AlertCircle,
   CheckCircle,
   ShieldCheck,
@@ -19,7 +18,7 @@ import {
 } from "lucide-react";
 import { GRADES, GradeType } from "@/lib/constants";
 import { useAuth } from "@/context/AuthContext";
-import { UserAvatar } from "@/components/UserAvatar";
+import { AvatarPicker } from "@/components/AvatarPicker";
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
@@ -243,33 +242,18 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            {/* Profile Picture (Optional) */}
+            {/* Profile Picture (Optional Image Upload) */}
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                Profile Picture URL (Optional)
+                Profile Picture (Optional)
               </label>
-              <div className="flex items-center gap-3">
-                <div className="relative flex-1">
-                  <input
-                    type="url"
-                    value={avatarUrl}
-                    onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="https://... (or leave blank for initial avatar)"
-                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white transition-all"
-                  />
-                  <Image className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-                </div>
-                <div className="shrink-0 flex items-center gap-1.5">
-                  <UserAvatar
-                    name={username || "User"}
-                    avatarUrl={avatarUrl.trim() || undefined}
-                    size="md"
-                  />
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1">
-                If blank, a vibrant initial avatar will be automatically created.
-              </p>
+              <AvatarPicker
+                username={username || "User"}
+                value={avatarUrl}
+                onChange={(nextUrl) => setAvatarUrl(nextUrl)}
+                size="md"
+                helperText="Pick a PNG, JPG, JPEG, WEBP, or GIF photo. Leave blank for a vibrant initial badge."
+              />
             </div>
 
             <button

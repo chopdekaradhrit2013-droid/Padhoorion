@@ -868,6 +868,42 @@ async function runTests() {
     );
     await request('DELETE', `/api/resources/${fpId}`, null, { Cookie: adminCookie });
 
+    console.log('\n--- SUITE 26: Image File Upload Profile Picture (No External URLs) ---');
+    const urlReject = await request(
+      'POST',
+      '/api/users/update-profile',
+      { avatarUrl: 'https://example.com/random-pic.png', bio: 'Testing' },
+      { Cookie: studentBCookie }
+    );
+    assert(urlReject.status === 400, 'External link URLs are rejected for profile pictures (400)');
+
+    const fdPfp = new FormData();
+    fdPfp.append('bio', 'Science student');
+    fdPfp.append('file', new Blob([png1x1], { type: 'image/png' }), 'my_avatar.png');
+    const pfpUploadRes = await fetch(`${BASE_URL}/api/users/update-profile`, {
+      method: 'POST',
+      headers: { Cookie: studentBCookie },
+      body: fdPfp,
+    });
+    const pfpJson = await pfpUploadRes.json();
+    assert(
+      pfpUploadRes.status === 200 &&
+      typeof pfpJson.user?.avatarUrl === 'string' &&
+      pfpJson.user.avatarUrl.startsWith('data:image/png;base64,'),
+      'Uploading a PNG image file saves permanently as profile picture'
+    );
+
+    const clearPfp = await request(
+      'POST',
+      '/api/users/update-profile',
+      { avatarUrl: '' },
+      { Cookie: studentBCookie }
+    );
+    assert(
+      clearPfp.status === 200 && clearPfp.data.user?.avatarUrl === null,
+      'Student can remove uploaded profile picture back to initial badge'
+    );
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');
