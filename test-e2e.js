@@ -707,7 +707,7 @@ async function runTests() {
     );
     assert(examDel.status === 200 && taskDel.status === 200, 'Personal Study Hub deletes exam & task cleanly');
 
-    // Grade-scoped subjects check: Commerce/Economics rejected on 8th Grade, allowed on 9th Grade
+    // Grade-scoped subjects check: Commerce/Economics/PE rejected on 8th Grade, allowed on 9th & 10th Grade
     const juniorCommerce = await request(
       'POST',
       '/api/requests',
@@ -715,6 +715,14 @@ async function runTests() {
       { Cookie: studentBCookie }
     );
     assert(juniorCommerce.status === 400, 'Commerce is blocked for 8th Grade (400)');
+
+    const juniorPE = await request(
+      'POST',
+      '/api/requests',
+      { title: 'Invalid PE Request', grade: '8th Grade', subject: 'PE' },
+      { Cookie: studentBCookie }
+    );
+    assert(juniorPE.status === 400, 'PE is blocked for 8th Grade (400)');
 
     const seniorEco = await request(
       'POST',
@@ -730,10 +738,10 @@ async function runTests() {
     const peReq = await request(
       'POST',
       '/api/requests',
-      { title: 'PE Sports Rules & Fitness Notes', grade: '8th Grade', subject: 'PE' },
+      { title: 'PE Sports Rules & Fitness Notes', grade: '10th Grade', subject: 'PE' },
       { Cookie: studentBCookie }
     );
-    assert(peReq.status === 201 && peReq.data.request?.id, 'PE subject is supported across grades (201)');
+    assert(peReq.status === 201 && peReq.data.request?.id, 'PE subject is allowed for 10th Grade (201)');
     if (peReq.data.request?.id) {
       await request('DELETE', `/api/requests?id=${peReq.data.request.id}`, null, { Cookie: studentBCookie });
     }

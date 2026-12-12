@@ -65,7 +65,7 @@ export const SUBJECTS = [
 export type SubjectType = typeof SUBJECTS[number];
 
 export const SENIOR_GRADES = new Set<string>(["9th Grade", "10th Grade"]);
-export const SENIOR_ONLY_SUBJECTS = new Set<string>(["Commerce", "Economics"]);
+export const SENIOR_ONLY_SUBJECTS = new Set<string>(["Commerce", "Economics", "PE"]);
 
 export function getSubjectsForGrade(grade?: string | null): SubjectType[] {
   if (!grade || grade === "all" || SENIOR_GRADES.has(grade)) {
