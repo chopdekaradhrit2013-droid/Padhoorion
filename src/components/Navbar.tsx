@@ -85,7 +85,10 @@ export function Navbar() {
           users: (userJson.users || []).slice(0, 5),
         });
       } catch (err: any) {
-        if (err?.name !== "AbortError") console.error(err);
+        if (controller.signal.aborted || err?.name === "AbortError" || err?.message === "Load failed") {
+          return;
+        }
+        console.error(err);
       } finally {
         setLiveLoading(false);
       }

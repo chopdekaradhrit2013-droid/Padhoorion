@@ -35,7 +35,10 @@ function SearchContent() {
       setResources(resData.resources || []);
       setUsers(userData.users || []);
     } catch (err: any) {
-      if (err?.name !== "AbortError") console.error(err);
+      if (signal?.aborted || err?.name === "AbortError" || err?.message === "Load failed") {
+        return;
+      }
+      console.error(err);
     } finally {
       setLoading(false);
     }

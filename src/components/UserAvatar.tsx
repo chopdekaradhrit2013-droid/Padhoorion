@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { getInitials } from "@/lib/utils";
 
 interface UserAvatarProps {
@@ -16,6 +16,12 @@ export function UserAvatar({
   size = "md",
   className = "",
 }: UserAvatarProps) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatarUrl]);
+
   const sizeClasses = {
     xs: "w-6 h-6 text-xs",
     sm: "w-8 h-8 text-xs font-semibold",
@@ -24,11 +30,12 @@ export function UserAvatar({
     xl: "w-20 h-20 text-2xl font-black",
   };
 
-  if (avatarUrl) {
+  if (avatarUrl && !imgFailed) {
     return (
       <img
         src={avatarUrl}
         alt={name}
+        onError={() => setImgFailed(true)}
         className={`rounded-full object-cover border border-slate-200 shadow-sm ${sizeClasses[size]} ${className}`}
       />
     );

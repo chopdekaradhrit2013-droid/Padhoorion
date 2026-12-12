@@ -76,7 +76,11 @@ export default function RegisterPage() {
         router.refresh();
       }, 700);
     } catch (err: any) {
-      setError(err.message || "Failed to register");
+      const msg =
+        err?.message === "Load failed"
+          ? "Connection dropped while creating your account. Please try again."
+          : err?.message;
+      setError(msg || "Failed to register");
     } finally {
       setLoading(false);
     }

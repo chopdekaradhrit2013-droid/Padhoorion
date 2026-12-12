@@ -79,12 +79,14 @@ export async function processAvatarImageFile(file: File): Promise<string> {
 
   const lower = file.name.toLowerCase();
   const isPng = file.type === "image/png" || lower.endsWith(".png");
-  const outMime = isPng ? "image/png" : "image/jpeg";
-  const outputUrl = canvas.toDataURL(outMime, 0.88);
 
-  if (outputUrl.length > MAX_AVATAR_STORED_CHARS) {
-    return canvas.toDataURL("image/jpeg", 0.75);
+  if (isPng) {
+    const pngUrl = canvas.toDataURL("image/png");
+    if (pngUrl.length <= 120_000) {
+      return pngUrl;
+    }
   }
 
-  return outputUrl;
+  // Compact JPEG keeps avatar fast & small (~15-35 KB) across mobile/Safari/serverless
+  return canvas.toDataURL("image/jpeg", 0.84);
 }

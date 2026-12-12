@@ -39,31 +39,7 @@ export default function SettingsPage() {
   }, [user]);
 
   if (authLoading) {
-    const handleAvatarChange = async (nextAvatarDataUrl: string) => {
-    setAvatarUrl(nextAvatarDataUrl);
-    setProfileLoading(true);
-    setProfileMessage(null);
-    setError(null);
-    try {
-      const res = await fetch("/api/users/update-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio, avatarUrl: nextAvatarDataUrl }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to update profile picture.");
-      }
-      setProfileMessage(nextAvatarDataUrl ? "Profile picture saved!" : "Profile picture removed.");
-      await refreshUser();
-    } catch (err: any) {
-      setError(err.message || "Failed to update profile picture.");
-    } finally {
-      setProfileLoading(false);
-    }
-  };
-
-  return (
+    return (
       <div className="p-12 text-center text-sm text-slate-500 font-medium">
         Loading your settings...
       </div>
@@ -71,31 +47,7 @@ export default function SettingsPage() {
   }
 
   if (!user) {
-    const handleAvatarChange = async (nextAvatarDataUrl: string) => {
-    setAvatarUrl(nextAvatarDataUrl);
-    setProfileLoading(true);
-    setProfileMessage(null);
-    setError(null);
-    try {
-      const res = await fetch("/api/users/update-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio, avatarUrl: nextAvatarDataUrl }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to update profile picture.");
-      }
-      setProfileMessage(nextAvatarDataUrl ? "Profile picture saved!" : "Profile picture removed.");
-      await refreshUser();
-    } catch (err: any) {
-      setError(err.message || "Failed to update profile picture.");
-    } finally {
-      setProfileLoading(false);
-    }
-  };
-
-  return (
+    return (
       <div className="p-8 text-center bg-white border border-slate-200 rounded-2xl max-w-md mx-auto my-8">
         <p className="text-sm text-slate-500 mb-3">Please log in to manage your profile and academic progression.</p>
         <button
@@ -130,9 +82,27 @@ export default function SettingsPage() {
       setGradeMessage(data.message);
       await refreshUser();
     } catch (err: any) {
-      setError(err.message || "Failed to update grade progression.");
+      const msg = err?.message === "Load failed" ? "Network connection was interrupted. Please try again." : err?.message;
+      setError(msg || "Failed to update grade progression.");
     } finally {
       setGradeLoading(false);
+    }
+  };
+
+  const saveProfileRequest = async (payload: { bio: string; avatarUrl: string }) => {
+    const attempt = () =>
+      fetch("/api/users/update-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+    try {
+      return await attempt();
+    } catch (firstErr: any) {
+      // Retry once after brief pause in case mobile/Safari keep-alive connection dropped
+      await new Promise((r) => setTimeout(r, 350));
+      return await attempt();
     }
   };
 
@@ -144,13 +114,8 @@ export default function SettingsPage() {
     setError(null);
 
     try {
-      const res = await fetch("/api/users/update-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio, avatarUrl }),
-      });
-
-      const data = await res.json();
+      const res = await saveProfileRequest({ bio, avatarUrl });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Failed to update profile.");
       }
@@ -158,7 +123,11 @@ export default function SettingsPage() {
       setProfileMessage(data.message);
       await refreshUser();
     } catch (err: any) {
-      setError(err.message || "Failed to update profile.");
+      const msg =
+        err?.message === "Load failed"
+          ? "Could not reach the server (connection interrupted). Please try again in a moment."
+          : err?.message;
+      setError(msg || "Failed to update profile.");
     } finally {
       setProfileLoading(false);
     }
@@ -170,19 +139,19 @@ export default function SettingsPage() {
     setProfileMessage(null);
     setError(null);
     try {
-      const res = await fetch("/api/users/update-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bio, avatarUrl: nextAvatarDataUrl }),
-      });
-      const data = await res.json();
+      const res = await saveProfileRequest({ bio, avatarUrl: nextAvatarDataUrl });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Failed to update profile picture.");
       }
       setProfileMessage(nextAvatarDataUrl ? "Profile picture saved!" : "Profile picture removed.");
       await refreshUser();
     } catch (err: any) {
-      setError(err.message || "Failed to update profile picture.");
+      const msg =
+        err?.message === "Load failed"
+          ? "Could not reach the server to save your picture. Please check your connection and try again."
+          : err?.message;
+      setError(msg || "Failed to update profile picture.");
     } finally {
       setProfileLoading(false);
     }

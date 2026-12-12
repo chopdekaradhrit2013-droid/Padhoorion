@@ -382,7 +382,11 @@ function UploadContent() {
         router.push(paramRequestId ? `/requests` : `/resource/${data.resource.id}`);
       }, 900);
     } catch (err: any) {
-      setError(err.message || "Failed to publish resource. Please try again.");
+      const msg =
+        err?.message === "Load failed"
+          ? "Upload connection was interrupted (if deploying or over 4 MB without Vercel Blob storage, wait a moment and try again)."
+          : err?.message;
+      setError(msg || "Failed to publish resource. Please try again.");
       setShowConfirmModal(false);
     } finally {
       setIsSubmitting(false);
