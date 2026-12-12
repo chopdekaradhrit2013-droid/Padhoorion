@@ -813,6 +813,25 @@ async function runTests() {
       'Flagged student session reflects the new warning immediately'
     );
 
+    const removeStrikeRes = await request(
+      'POST',
+      '/api/admin/users',
+      {
+        targetUserId: regB.data.user.id,
+        action: 'remove_warning',
+      },
+      { Cookie: adminCookie }
+    );
+    assert(
+      removeStrikeRes.status === 200 && removeStrikeRes.data.warningCount === 0,
+      'Admin can remove 1 warning strike cleanly (1/3 -> 0/3)'
+    );
+    const clearedMe = await request('GET', '/api/auth/me', null, { Cookie: studentBCookie });
+    assert(
+      clearedMe.data.user?.warningCount === 0 && clearedMe.data.user?.lastWarningReason === null,
+      'Student session reflects removed warning strike immediately'
+    );
+
     // Second AI-flagged case where Admin overrides & approves as study material
     const fdFalsePos = new FormData();
     fdFalsePos.append('title', 'Geometry & Minecraft Pixel Art Ratios');

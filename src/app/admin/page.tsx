@@ -490,6 +490,30 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleRemoveWarning = async (targetUser: any, clearAll = false) => {
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetUserId: targetUser.id,
+          action: clearAll ? "clear_warnings" : "remove_warning",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setFeedbackMessage(data.message);
+        await refreshAllUserData();
+        setTimeout(() => setFeedbackMessage(null), 4000);
+      } else {
+        alert(data.error || "Failed to remove warning strike.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Network error removing warning strike.");
+    }
+  };
+
   const handleBanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!banModalUser) return;
@@ -1226,6 +1250,17 @@ export default function AdminDashboardPage() {
                               <span>Warn</span>
                             </button>
 
+                            {(u.warningCount || 0) > 0 && (
+                              <button
+                                onClick={() => handleRemoveWarning(u, false)}
+                                title={`Remove 1 warning strike from ${u.username} (${u.warningCount}/3)`}
+                                className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold transition-all shadow-2xs flex items-center gap-1"
+                              >
+                                <CheckCircle className="w-3 h-3 text-emerald-600" />
+                                <span>-1 Strike</span>
+                              </button>
+                            )}
+
                             <button
                               onClick={() => {
                                 setBanModalUser(u);
@@ -1534,6 +1569,17 @@ export default function AdminDashboardPage() {
                                     <AlertTriangle className="w-3 h-3 text-amber-700" />
                                     <span>Warn</span>
                                   </button>
+
+                                  {(u.warningCount || 0) > 0 && (
+                                    <button
+                                      onClick={() => handleRemoveWarning(u, false)}
+                                      title={`Remove 1 warning strike from ${u.username} (${u.warningCount}/3)`}
+                                      className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-bold transition-all shadow-2xs flex items-center gap-1"
+                                    >
+                                      <CheckCircle className="w-3 h-3 text-emerald-600" />
+                                      <span>-1 Strike</span>
+                                    </button>
+                                  )}
 
                                   <button
                                     onClick={() => {

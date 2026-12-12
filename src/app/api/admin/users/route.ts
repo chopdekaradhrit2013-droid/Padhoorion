@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, forbiddenResponse, unauthorizedResponse } from "@/lib/server-auth";
 import { containsInsensitive, tokenizeQuery } from "@/lib/prisma-search";
-import { issueStudentWarning } from "@/lib/moderation";
+import { issueStudentWarning, removeStudentWarning } from "@/lib/moderation";
 
 export const dynamic = "force-dynamic";
 
@@ -109,7 +109,10 @@ export async function POST(request: Request) {
     const effectiveAction = action || (ban === true ? "ban" : ban === false ? "unban" : null);
 
     if (!effectiveAction) {
-      return NextResponse.json({ error: "Invalid action. Supported actions: 'warn', 'ban', 'unban'." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid action. Supported actions: 'warn', 'remove_warning', 'clear_warnings', 'ban', 'unban'." },
+        { status: 400 }
+      );
     }
 
     // 1. ACTION: WARN USER
@@ -123,6 +126,21 @@ export async function POST(request: Request) {
         message: outcome.message,
         user: outcome.user,
         autoBanned: outcome.autoBanned,
+        warningCount: outcome.warningCount,
+        chancesRemaining: outcome.chancesRemaining,
+      });
+    }
+
+    // 1B. ACTION: REMOVE WARNING STRIKE / CLEAR WARNINGS
+    if (effectiveAction === "remove_warning" || effectiveAction === "clear_warnings") {
+      const outcome = await removeStudentWarning(
+        user.id,
+        targetUserId,
+        effectiveAction === "clear_warnings" || Boolean(body.clearAll)
+      );
+      return NextResponse.json({
+        message: outcome.message,
+        user: outcome.user,
         warningCount: outcome.warningCount,
         chancesRemaining: outcome.chancesRemaining,
       });
