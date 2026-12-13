@@ -61,6 +61,9 @@ export async function GET(
                 avatarUrl: true,
               },
             },
+            helpfulVotes: {
+              select: { userId: true },
+            },
             replies: {
               orderBy: { createdAt: "asc" },
               include: {
@@ -71,6 +74,9 @@ export async function GET(
                     grade: true,
                     avatarUrl: true,
                   },
+                },
+                helpfulVotes: {
+                  select: { userId: true },
                 },
               },
             },
@@ -131,9 +137,27 @@ export async function GET(
       isBookmarked = !!bookmark;
     }
 
+    const formattedComments = resource.comments.map((comment) => {
+      const { helpfulVotes, replies, ...restComment } = comment;
+      return {
+        ...restComment,
+        helpfulVotesCount: helpfulVotes.filter((v) => v.userId !== comment.authorId).length,
+        hasVotedHelpful: currentUser ? helpfulVotes.some((v) => v.userId === currentUser.id) : false,
+        replies: replies.map((reply) => {
+          const { helpfulVotes: replyVotes, ...restReply } = reply;
+          return {
+            ...restReply,
+            helpfulVotesCount: replyVotes.filter((v) => v.userId !== reply.authorId).length,
+            hasVotedHelpful: currentUser ? replyVotes.some((v) => v.userId === currentUser.id) : false,
+          };
+        }),
+      };
+    });
+
     return NextResponse.json({
       resource: {
         ...resource,
+        comments: formattedComments,
         fileUrl: `/api/resources/${resource.id}/file`,
       },
       isLiked,

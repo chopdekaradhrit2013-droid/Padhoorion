@@ -43,6 +43,8 @@ model User {
   requestResponses    NoteRequestResponse[]
   personalExams       PersonalExam[]
   revisionTasks       RevisionTask[]
+  commentHelpfulVotes CommentHelpfulVote[]
+  replyHelpfulVotes   RequestReplyHelpfulVote[]
 }
 
 model Resource {
@@ -91,6 +93,7 @@ model Comment {
   parent               Comment?   @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies              Comment[]  @relation("CommentReplies")
   reports              Report[]
+  helpfulVotes         CommentHelpfulVote[]
 }
 
 model Like {
@@ -210,6 +213,31 @@ model NoteRequestResponse {
 
   request    NoteRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   author     User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  helpfulVotes RequestReplyHelpfulVote[]
+}
+
+model CommentHelpfulVote {
+  id        String   @id @default(uuid())
+  userId    String
+  commentId String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, commentId])
+}
+
+model RequestReplyHelpfulVote {
+  id         String              @id @default(uuid())
+  userId     String
+  responseId String
+  createdAt  DateTime            @default(now())
+
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  response   NoteRequestResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, responseId])
 }
 
 model PersonalExam {

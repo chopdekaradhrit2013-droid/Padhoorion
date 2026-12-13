@@ -50,6 +50,11 @@ const ALL_BADGES_INFO = [
     title: "Helpful Classmate",
     desc: "Actively answers questions and shares solutions in discussions.",
   },
+  {
+    icon: "✅",
+    title: "Doubt Solver",
+    desc: "Awarded when 5+ other students find your comment or reply helpful.",
+  },
 ];
 
 export default function LeaderboardPage() {

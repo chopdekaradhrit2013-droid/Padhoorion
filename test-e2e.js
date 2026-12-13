@@ -594,15 +594,56 @@ async function runTests() {
     const helpCmtId = cmtHelp.data.comment?.id;
     assert(cmtHelp.status === 201 && helpCmtId, 'Comment created for Helpful Solution test');
 
-    const toggleHelpCmt = await request(
+    // Author cannot mark their own comment as helpful
+    const selfVoteCmt = await request(
       'POST',
       '/api/comments/helpful',
       { commentId: helpCmtId },
-      { Cookie: studentBCookie }
+      { Cookie: adminCookie }
+    );
+    assert(selfVoteCmt.status === 403, 'Comment author is blocked (403) from voting own comment helpful');
+
+    // Create 3 additional test voters (plus studentB and studentC = 5 other people)
+    const extraVoterCookies = [studentBCookie, studentCCookie];
+    for (let v = 1; v <= 3; v++) {
+      const vName = `voter_${v}_${Date.now().toString().slice(-4)}`;
+      const vReg = await request('POST', '/api/auth/register', {
+        username: vName,
+        email: `${vName}@gmail.com`,
+        password: 'VoterPass@123',
+        confirmPassword: 'VoterPass@123',
+        grade: '8th Grade',
+      });
+      createdUserIds.push(vReg.data.user.id);
+      extraVoterCookies.push(parseCookies(vReg));
+    }
+
+    // Votes 1..4 should NOT unlock isHelpfulSolution yet
+    for (let i = 0; i < 4; i++) {
+      const voteRes = await request(
+        'POST',
+        '/api/comments/helpful',
+        { commentId: helpCmtId },
+        { Cookie: extraVoterCookies[i] }
+      );
+      assert(
+        voteRes.status === 200 && voteRes.data.helpfulVotesCount === i + 1 && voteRes.data.isHelpfulSolution === false,
+        `Peer vote ${i + 1}/5 keeps Helpful Solution badge locked (< 5 peers)`
+      );
+    }
+
+    // 5th unique peer vote unlocks isHelpfulSolution & Doubt Solver badge
+    const fifthVoteRes = await request(
+      'POST',
+      '/api/comments/helpful',
+      { commentId: helpCmtId },
+      { Cookie: extraVoterCookies[4] }
     );
     assert(
-      toggleHelpCmt.status === 200 && toggleHelpCmt.data.isHelpfulSolution === true,
-      'Note author can mark comment as Helpful Solution'
+      fifthVoteRes.status === 200 &&
+      fifthVoteRes.data.helpfulVotesCount === 5 &&
+      fifthVoteRes.data.isHelpfulSolution === true,
+      '5th unique peer vote unlocks Helpful Solution badge (5/5)'
     );
 
     const reqCreate = await request(
@@ -631,6 +672,14 @@ async function runTests() {
     const createdReplyId = replyLinkRes.data.reply?.id;
     assert((replyLinkRes.status === 200 || replyLinkRes.status === 201) && createdReplyId, 'Reply attached existing resourceId');
 
+    const selfReplyVote = await request(
+      'POST',
+      `/api/requests/${createdReqId}/reply/helpful`,
+      { responseId: createdReplyId },
+      { Cookie: adminCookie }
+    );
+    assert(selfReplyVote.status === 403, 'Reply author is blocked (403) from voting own reply helpful');
+
     const helpReplyRes = await request(
       'POST',
       `/api/requests/${createdReqId}/reply/helpful`,
@@ -638,8 +687,10 @@ async function runTests() {
       { Cookie: studentBCookie }
     );
     assert(
-      helpReplyRes.status === 200 && helpReplyRes.data.isHelpfulSolution === true,
-      'Requester can mark a classmate reply as Helpful Solution'
+      helpReplyRes.status === 200 &&
+      helpReplyRes.data.helpfulVotesCount === 1 &&
+      helpReplyRes.data.isHelpfulSolution === false,
+      'Single peer vote on reply increments count (1/5) without prematurely unlocking badge'
     );
 
     const reqListRes = await request('GET', '/api/requests?grade=8th%20Grade');
@@ -650,10 +701,12 @@ async function runTests() {
     );
 
     const lbHelpfulRes = await request('GET', '/api/leaderboard');
-    const helpfulAwarded = (lbHelpfulRes.data.leaderboard || []).some((u) => u.helpfulCount >= 2);
+    const helpfulAwarded = (lbHelpfulRes.data.leaderboard || []).some(
+      (u) => u.helpfulCount >= 1 && (u.badges || []).some((b) => b.id === 'verified_problem_solver')
+    );
     assert(
       helpfulAwarded,
-      'Leaderboard counts Helpful Solution awards (+15 pts each)'
+      'Leaderboard awards Doubt Solver badge & points once 5 peers vote helpful'
     );
 
     // Cleanup request & resource created in Suites 22-23

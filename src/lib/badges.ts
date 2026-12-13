@@ -3,6 +3,8 @@
  * Calculates badges based on student community contributions
  */
 
+export const HELPFUL_VOTES_REQUIRED = 5;
+
 export interface StudentStats {
   uploadsCount: number;
   mathUploads: number;
@@ -89,7 +91,7 @@ export function computeStudentBadges(userStats: StudentStats): StudentBadge[] {
       id: "verified_problem_solver",
       label: "Doubt Solver",
       icon: "✅",
-      desc: "Earned Helpful Solution checkmarks from classmates",
+      desc: "Earned 5+ helpful votes from other students on a comment or reply",
       color: "bg-emerald-100 text-emerald-900 border-emerald-300",
     });
   }

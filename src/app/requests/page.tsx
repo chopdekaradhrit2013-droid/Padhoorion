@@ -488,7 +488,7 @@ export default function RequestsPage() {
                       {req.responses?.length > 0 ? (
                         req.responses.map((reply: any) => {
                           const canDeleteReply = user && (user.id === reply.authorId || user.role === "ADMIN");
-                          const canMarkHelpful = user && (user.id === req.authorId || user.role === "ADMIN");
+                          const canVoteHelpful = Boolean(user && user.id !== reply.authorId);
                           return (
                           <div
                             key={reply.id}
@@ -513,18 +513,23 @@ export default function RequestsPage() {
                                 )}
                               </div>
                               <div className="flex items-center gap-2">
-                                {canMarkHelpful && (
+                                {canVoteHelpful ? (
                                   <button
                                     onClick={() => handleToggleHelpfulReply(req.id, reply.id)}
                                     className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
-                                      reply.isHelpfulSolution
+                                      reply.hasVotedHelpful
                                         ? "bg-emerald-600 text-white border-emerald-600"
                                         : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
                                     }`}
+                                    title="5 other students marking helpful unlocks the Helpful Solution badge"
                                   >
-                                    {reply.isHelpfulSolution ? "✓ Marked Helpful" : "Mark Helpful ✓"}
+                                    {reply.hasVotedHelpful ? "✓ Helpful" : "Helpful?"} ({reply.helpfulVotesCount || 0}/5)
                                   </button>
-                                )}
+                                ) : (reply.helpfulVotesCount || 0) > 0 && !reply.isHelpfulSolution ? (
+                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                    {reply.helpfulVotesCount}/5 helpful
+                                  </span>
+                                ) : null}
                                 <span className="text-[10px] text-slate-400">
                                   {formatTimeAgo(reply.createdAt)}
                                 </span>

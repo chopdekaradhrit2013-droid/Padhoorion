@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
+    const currentUser = await getAuthUserFromRequest();
     const { searchParams } = new URL(request.url);
     const grade = searchParams.get("grade");
     const subject = searchParams.get("subject");
@@ -56,6 +57,9 @@ export async function GET(request: Request) {
                 avatarUrl: true,
               },
             },
+            helpfulVotes: {
+              select: { userId: true },
+            },
           },
         },
       },
@@ -90,10 +94,15 @@ export async function GET(request: Request) {
     const enrichedRequests = requests.map((req) => ({
       ...req,
       fulfilledNote: req.fulfilledNoteId ? resourceMap.get(req.fulfilledNoteId) || null : null,
-      responses: req.responses.map((resp) => ({
-        ...resp,
-        linkedResource: resp.resourceId ? resourceMap.get(resp.resourceId) || null : null,
-      })),
+      responses: req.responses.map((resp) => {
+        const { helpfulVotes, ...restResp } = resp;
+        return {
+          ...restResp,
+          helpfulVotesCount: helpfulVotes.filter((v) => v.userId !== resp.authorId).length,
+          hasVotedHelpful: currentUser ? helpfulVotes.some((v) => v.userId === currentUser.id) : false,
+          linkedResource: resp.resourceId ? resourceMap.get(resp.resourceId) || null : null,
+        };
+      }),
     }));
 
     return NextResponse.json({ requests: enrichedRequests });

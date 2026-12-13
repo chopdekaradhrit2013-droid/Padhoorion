@@ -592,18 +592,23 @@ export default function ResourceDetailPage() {
                     </div>
 
                     <div className="flex items-center gap-2 text-xs text-slate-400 font-medium">
-                      {canDeleteResource && (
+                      {user && user.id !== comment.authorId ? (
                         <button
                           onClick={() => handleToggleHelpfulComment(comment.id)}
                           className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
-                            comment.isHelpfulSolution
+                            comment.hasVotedHelpful
                               ? "bg-emerald-600 text-white border-emerald-600"
                               : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
                           }`}
+                          title="5 other students marking helpful unlocks the Helpful Solution badge"
                         >
-                          {comment.isHelpfulSolution ? "✓ Helpful" : "Mark Helpful ✓"}
+                          {comment.hasVotedHelpful ? "✓ Helpful" : "Helpful?"} ({comment.helpfulVotesCount || 0}/5)
                         </button>
-                      )}
+                      ) : (comment.helpfulVotesCount || 0) > 0 && !comment.isHelpfulSolution ? (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                          {comment.helpfulVotesCount}/5 helpful
+                        </span>
+                      ) : null}
                       <span>{formatTimeAgo(comment.createdAt)}</span>
                       {canDeleteComment && (
                         <button
@@ -716,18 +721,23 @@ export default function ResourceDetailPage() {
                                 )}
                               </div>
                               <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                                {canDeleteResource && (
+                                {user && user.id !== reply.authorId ? (
                                   <button
                                     onClick={() => handleToggleHelpfulComment(reply.id)}
                                     className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
-                                      reply.isHelpfulSolution
+                                      reply.hasVotedHelpful
                                         ? "bg-emerald-600 text-white border-emerald-600"
                                         : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
                                     }`}
+                                    title="5 other students marking helpful unlocks the Helpful Solution badge"
                                   >
-                                    {reply.isHelpfulSolution ? "✓ Helpful" : "Mark Helpful ✓"}
+                                    {reply.hasVotedHelpful ? "✓ Helpful" : "Helpful?"} ({reply.helpfulVotesCount || 0}/5)
                                   </button>
-                                )}
+                                ) : (reply.helpfulVotesCount || 0) > 0 && !reply.isHelpfulSolution ? (
+                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                    {reply.helpfulVotesCount}/5 helpful
+                                  </span>
+                                ) : null}
                                 <span>{formatTimeAgo(reply.createdAt)}</span>
                                 {canDeleteReply && (
                                   <button

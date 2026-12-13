@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
+import { HELPFUL_VOTES_REQUIRED } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
 
@@ -34,24 +35,55 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Comment not found" }, { status: 404 });
     }
 
-    if (comment.resource.authorId !== user.id && user.role !== "ADMIN") {
-      return forbiddenResponse("Only the note author or an admin can mark a helpful solution.");
+    if (comment.authorId === user.id) {
+      return forbiddenResponse("You cannot mark your own comment as helpful.");
     }
 
-    const nextState = !comment.isHelpfulSolution;
-    const updated = await prisma.comment.update({
-      where: { id: commentId },
-      data: { isHelpfulSolution: nextState },
+    const existingVote = await prisma.commentHelpfulVote.findUnique({
+      where: {
+        userId_commentId: {
+          userId: user.id,
+          commentId,
+        },
+      },
     });
 
-    if (nextState && comment.authorId !== user.id) {
+    let voted = false;
+    if (existingVote) {
+      await prisma.commentHelpfulVote.delete({ where: { id: existingVote.id } });
+      voted = false;
+    } else {
+      await prisma.commentHelpfulVote.create({
+        data: {
+          userId: user.id,
+          commentId,
+        },
+      });
+      voted = true;
+    }
+
+    const helpfulVotesCount = await prisma.commentHelpfulVote.count({
+      where: {
+        commentId,
+        userId: { not: comment.authorId },
+      },
+    });
+
+    const nextIsHelpfulSolution = helpfulVotesCount >= HELPFUL_VOTES_REQUIRED;
+
+    const updated = await prisma.comment.update({
+      where: { id: commentId },
+      data: { isHelpfulSolution: nextIsHelpfulSolution },
+    });
+
+    if (!comment.isHelpfulSolution && nextIsHelpfulSolution) {
       await prisma.notification.create({
         data: {
           userId: comment.authorId,
           actorId: user.id,
           type: "HELPFUL",
-          title: "Helpful Solution (+15 pts)",
-          message: `${user.username} marked your comment as a Helpful Solution on "${comment.resource.title}"`,
+          title: "Helpful Solution Badge Unlocked! (+15 pts)",
+          message: `${HELPFUL_VOTES_REQUIRED} classmates marked your comment as helpful on "${comment.resource.title}"!`,
           link: `/resource/${comment.resource.id}`,
           isRead: false,
         },
@@ -60,7 +92,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       id: updated.id,
+      voted,
+      helpfulVotesCount,
       isHelpfulSolution: updated.isHelpfulSolution,
+      threshold: HELPFUL_VOTES_REQUIRED,
     });
   } catch (error) {
     console.error("Toggle helpful comment error:", error);
