@@ -159,10 +159,10 @@ export function Navbar() {
         </div>
       )}
       <header
-        className={`sticky top-0 z-40 w-full backdrop-blur-md transition-colors ${
+        className={`sticky top-0 z-40 w-full backdrop-blur-xl transition-colors ${
           isLandingPage
-            ? "bg-[#faf9f5]/95 border-b border-[#e8e4dc] text-[#1c1917] shadow-xs"
-            : "bg-white/95 border-b border-slate-200/90 shadow-xs"
+            ? "bg-[#faf9f5]/95 dark:bg-[#090e1a]/90 border-b border-[#e8e4dc] dark:border-slate-800/80 text-[#1c1917] dark:text-slate-100 shadow-xs"
+            : "bg-white/95 dark:bg-[#090e1a]/90 border-b border-slate-200/90 dark:border-slate-800/80 shadow-xs"
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
@@ -173,8 +173,8 @@ export function Navbar() {
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 className={`md:hidden p-2 rounded-lg transition-colors ${
                   isLandingPage
-                    ? "text-[#1c1917] hover:bg-[#ebdccc]/50"
-                    : "text-slate-700 hover:bg-slate-100"
+                    ? "text-[#1c1917] dark:text-slate-100 hover:bg-[#ebdccc]/50 dark:hover:bg-slate-800"
+                    : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
                 aria-label="Toggle navigation menu"
               >
@@ -443,7 +443,9 @@ export function Navbar() {
                 <Link
                   href="/login"
                   className={`px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors ${
-                    isLandingPage ? "text-[#57534e] hover:text-[#c96442]" : "text-slate-700 hover:text-[#c96442]"
+                    isLandingPage
+                      ? "text-[#57534e] dark:text-slate-300 hover:text-[#c96442] dark:hover:text-[#e07a56]"
+                      : "text-slate-700 dark:text-slate-300 hover:text-[#c96442] dark:hover:text-[#e07a56]"
                   }`}
                 >
                   Log In

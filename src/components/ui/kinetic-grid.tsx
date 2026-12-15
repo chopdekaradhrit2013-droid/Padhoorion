@@ -26,8 +26,9 @@ const MAX_WARP = 24;
 const DOT_SPACING = 28;
 const LERP_SPEED = 0.08;
 
-// Clean warm-white theme baseline lines
+// Clean warm-white theme baseline lines & Midnight Orion dark constellation baseline lines
 const LINE_BASE = { r: 215, g: 210, b: 200, a: 0.55 };
+const LINE_BASE_DARK = { r: 44, g: 62, b: 96, a: 0.45 };
 const NODE_BASE_RADIUS = 1.8;
 const NODE_ACTIVE_RADIUS = 3.6;
 
@@ -67,6 +68,7 @@ export default function KineticGrid({
   const ripplesRef = useRef<Ripple[]>([]);
   const rafRef = useRef<number>(0);
   const sizeRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+  const isDarkRef = useRef<boolean>(false);
 
   // ── Warp ────────────────────────────────────────────────────────────────────
 
@@ -152,43 +154,76 @@ export default function KineticGrid({
       const { w: W, h: H } = sizeRef.current;
       const mouse = mouseRef.current;
       const ripples = ripplesRef.current;
+      const isDark = isDarkRef.current;
 
-      // Clean White & Vibrant Orange Theme
-      const theme = {
-        default: {
-          bg: "#ffffff",
-          dot: "rgba(201, 100, 66, 0.08)",
-          lineActive: { r: 201, g: 100, b: 66, a: 0.95 },
-          nodeBase: { r: 215, g: 210, b: 200, a: 0.6 },
-          nodeActive: { r: 201, g: 100, b: 66, a: 1.0 },
-          glow: "201,100,66",
-          ripple: "201,100,66",
-        },
-        terracotta: {
-          bg: "#faf9f5",
-          dot: "rgba(201, 100, 66, 0.08)",
-          lineActive: { r: 201, g: 100, b: 66, a: 0.95 },
-          nodeBase: { r: 215, g: 210, b: 200, a: 0.6 },
-          nodeActive: { r: 201, g: 100, b: 66, a: 1.0 },
-          glow: "201,100,66",
-          ripple: "201,100,66",
-        },
-        monochrome: {
-          bg: "#ffffff",
-          dot: "rgba(0, 0, 0, 0.05)",
-          lineActive: { r: 40, g: 40, b: 40, a: 0.9 },
-          nodeBase: { r: 210, g: 210, b: 210, a: 0.6 },
-          nodeActive: { r: 20, g: 20, b: 20, a: 1.0 },
-          glow: "40,40,40",
-          ripple: "40,40,40",
-        },
-      }[globalColor ?? "default"];
+      const lineBase = isDark ? LINE_BASE_DARK : LINE_BASE;
+
+      const theme = isDark
+        ? {
+            bg: "#070b14",
+            dot: "rgba(148, 163, 184, 0.14)",
+            lineActive:
+              globalColor === "monochrome"
+                ? { r: 148, g: 163, b: 184, a: 0.85 }
+                : { r: 224, g: 122, b: 86, a: 0.95 },
+            nodeBase: { r: 64, g: 88, b: 128, a: 0.6 },
+            nodeActive:
+              globalColor === "monochrome"
+                ? { r: 226, g: 232, b: 240, a: 1.0 }
+                : { r: 245, g: 158, b: 11, a: 1.0 },
+            glow: globalColor === "monochrome" ? "148,163,184" : "224,122,86",
+            ripple: globalColor === "monochrome" ? "148,163,184" : "224,122,86",
+          }
+        : {
+            default: {
+              bg: "#ffffff",
+              dot: "rgba(201, 100, 66, 0.08)",
+              lineActive: { r: 201, g: 100, b: 66, a: 0.95 },
+              nodeBase: { r: 215, g: 210, b: 200, a: 0.6 },
+              nodeActive: { r: 201, g: 100, b: 66, a: 1.0 },
+              glow: "201,100,66",
+              ripple: "201,100,66",
+            },
+            terracotta: {
+              bg: "#faf9f5",
+              dot: "rgba(201, 100, 66, 0.08)",
+              lineActive: { r: 201, g: 100, b: 66, a: 0.95 },
+              nodeBase: { r: 215, g: 210, b: 200, a: 0.6 },
+              nodeActive: { r: 201, g: 100, b: 66, a: 1.0 },
+              glow: "201,100,66",
+              ripple: "201,100,66",
+            },
+            monochrome: {
+              bg: "#ffffff",
+              dot: "rgba(0, 0, 0, 0.05)",
+              lineActive: { r: 40, g: 40, b: 40, a: 0.9 },
+              nodeBase: { r: 210, g: 210, b: 210, a: 0.6 },
+              nodeActive: { r: 20, g: 20, b: 20, a: 1.0 },
+              glow: "40,40,40",
+              ripple: "40,40,40",
+            },
+          }[globalColor ?? "default"];
 
       ctx.clearRect(0, 0, W, H);
 
       // Background
       ctx.fillStyle = theme.bg;
       ctx.fillRect(0, 0, W, H);
+
+      // Subtle Orion nebula ambient glows in Dark Mode
+      if (isDark) {
+        const emberGlow = ctx.createRadialGradient(W * 0.82, H * 0.12, 10, W * 0.82, H * 0.12, Math.max(W, H) * 0.45);
+        emberGlow.addColorStop(0, "rgba(224, 122, 86, 0.13)");
+        emberGlow.addColorStop(1, "rgba(224, 122, 86, 0)");
+        ctx.fillStyle = emberGlow;
+        ctx.fillRect(0, 0, W, H);
+
+        const navyGlow = ctx.createRadialGradient(W * 0.14, H * 0.78, 10, W * 0.14, H * 0.78, Math.max(W, H) * 0.45);
+        navyGlow.addColorStop(0, "rgba(56, 189, 248, 0.08)");
+        navyGlow.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = navyGlow;
+        ctx.fillRect(0, 0, W, H);
+      }
 
       // Static background dot texture
       ctx.fillStyle = theme.dot;
@@ -245,7 +280,7 @@ export default function KineticGrid({
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
-        ctx.strokeStyle = lerpColor(LINE_BASE, theme.lineActive, t);
+        ctx.strokeStyle = lerpColor(lineBase, theme.lineActive, t);
         ctx.lineWidth = lerpN(0.8, 1.6, t);
         ctx.stroke();
       };
@@ -357,6 +392,13 @@ export default function KineticGrid({
       }
     };
 
+    const syncDark = () => {
+      isDarkRef.current = document.documentElement.classList.contains("dark");
+    };
+    syncDark();
+    const observer = new MutationObserver(syncDark);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
     setSize();
     window.addEventListener("resize", setSize);
 
@@ -379,6 +421,7 @@ export default function KineticGrid({
     rafRef.current = requestAnimationFrame(animate);
 
     return () => {
+      observer.disconnect();
       window.removeEventListener("resize", setSize);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("click", onClick);
@@ -394,7 +437,7 @@ export default function KineticGrid({
     <div
       className={cn(
         "relative w-full min-h-screen overflow-hidden",
-        globalColor === "monochrome" ? "bg-white" : "bg-[#faf9f5]",
+        globalColor === "monochrome" ? "bg-white dark:bg-[#070b14]" : "bg-[#faf9f5] dark:bg-[#070b14]",
         className,
       )}
     >

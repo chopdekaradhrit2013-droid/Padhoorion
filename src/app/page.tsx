@@ -194,8 +194,8 @@ export default async function HomePage() {
         </Link>
       </div>
 
-      {/* Hero Banner: Claude Remix warm dark charcoal / terracotta gradient */}
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#262624] via-[#353124] to-[#1e1c17] text-white p-6 sm:p-10 shadow-xl shadow-stone-900/20 border border-[#dad9d4]/20">
+      {/* Hero Banner: Claude Remix warm dark charcoal / Midnight Orion cosmic ember gradient */}
+      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#262624] via-[#353124] to-[#1e1c17] dark:from-[#0f172a] dark:via-[#1e1b2e] dark:to-[#090d16] text-white p-6 sm:p-10 shadow-xl shadow-stone-900/20 dark:shadow-[0_14px_45px_rgba(0,0,0,0.55)] border border-[#dad9d4]/20 dark:border-[#e07a56]/25">
         <div className="relative z-10 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold text-[#e4bfaf] mb-4">
             <Sparkles className="w-3.5 h-3.5 text-[#e39d81]" />

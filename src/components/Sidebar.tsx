@@ -66,11 +66,11 @@ export function Sidebar({ className = "" }: { className?: string }) {
   if (!user || pathname === "/landing") return null;
 
   return (
-    <aside className={`w-64 bg-[#f5f4ee] border-r border-[#dad9d4] flex flex-col justify-between p-4 shadow-xs ${className}`}>
+    <aside className={`w-64 bg-[#f5f4ee] dark:bg-[#0b101b]/95 border-r border-[#dad9d4] dark:border-slate-800/80 flex flex-col justify-between p-4 shadow-xs backdrop-blur-md ${className}`}>
       <div className="space-y-6">
         {/* User Card in Sidebar */}
         {user ? (
-          <div className="p-3.5 bg-gradient-to-b from-indigo-50/50 to-slate-50 border border-indigo-100/70 rounded-xl">
+          <div className="p-3.5 bg-gradient-to-b from-indigo-50/50 to-slate-50 dark:from-[#162138] dark:to-[#111827] border border-indigo-100/70 dark:border-[#2a3b5c] rounded-xl">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Logged In As
             </div>
@@ -111,8 +111,8 @@ export function Sidebar({ className = "" }: { className?: string }) {
                 href={item.href}
                 className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold transition-all ${
                   isActive
-                    ? "bg-indigo-50 text-indigo-700 shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"
+                    ? "bg-indigo-50 dark:bg-[#e07a56]/15 text-indigo-700 dark:text-[#f5a78b] border border-transparent dark:border-[#e07a56]/30 shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-[#162036]"
                 }`}
               >
                 <div className="flex items-center gap-3">

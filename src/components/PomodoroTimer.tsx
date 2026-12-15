@@ -124,7 +124,7 @@ export function PomodoroTimer() {
             setIsMinimized(false);
           }}
           type="button"
-          className="fixed bottom-20 md:bottom-6 right-6 z-40 px-3.5 py-2.5 rounded-full bg-[#c96442] text-white shadow-xl hover:bg-[#b05536] transition-all transform hover:scale-105 flex items-center gap-2 group cursor-pointer border-2 border-white/40"
+          className="fixed bottom-20 md:bottom-6 right-6 z-40 px-3.5 py-2.5 rounded-full bg-[#c96442] dark:bg-[#e07a56] text-white shadow-xl dark:shadow-[0_0_24px_rgba(224,122,86,0.35)] hover:bg-[#b05536] dark:hover:bg-[#eb8b69] transition-all transform hover:scale-105 flex items-center gap-2 group cursor-pointer border-2 border-white/40 dark:border-white/20"
           title="Open Student Focus Timer"
         >
           <Clock className="w-4 h-4 animate-spin-slow" />
@@ -144,10 +144,10 @@ export function PomodoroTimer() {
             isMinimized
               ? "bottom-20 md:bottom-6 right-6 w-72"
               : "bottom-20 md:bottom-6 right-6 w-80 sm:w-88"
-          } bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-2xl shadow-2xl overflow-hidden`}
+          } bg-white dark:bg-[#111827] border border-stone-200 dark:border-[#1f2d45] rounded-2xl shadow-2xl overflow-hidden`}
         >
           {/* Header */}
-          <div className="px-4 py-3 bg-[#faf9f5] dark:bg-stone-800/80 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between">
+          <div className="px-4 py-3 bg-[#faf9f5] dark:bg-[#0b1120] border-b border-stone-200 dark:border-[#1f2d45] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-[#c96442] text-white">
                 <Clock className="w-4 h-4" />
@@ -189,13 +189,13 @@ export function PomodoroTimer() {
           {!isMinimized && (
             <div className="p-5 space-y-4">
               {/* Mode Buttons */}
-              <div className="grid grid-cols-3 gap-1 p-1 bg-stone-100 dark:bg-stone-800 rounded-xl text-xs font-bold text-center">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-stone-100 dark:bg-[#182338] rounded-xl text-xs font-bold text-center">
                 <button
                   onClick={() => switchMode("focus")}
                   className={`py-1.5 rounded-lg transition-all ${
                     mode === "focus"
-                      ? "bg-white dark:bg-stone-900 text-[#c96442] shadow-xs"
-                      : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
+                      ? "bg-white dark:bg-[#111827] text-[#c96442] dark:text-[#f2a082] shadow-xs"
+                      : "text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white"
                   }`}
                 >
                   Focus (25m)
@@ -204,8 +204,8 @@ export function PomodoroTimer() {
                   onClick={() => switchMode("shortBreak")}
                   className={`py-1.5 rounded-lg transition-all ${
                     mode === "shortBreak"
-                      ? "bg-white dark:bg-stone-900 text-emerald-600 shadow-xs"
-                      : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
+                      ? "bg-white dark:bg-[#111827] text-emerald-600 dark:text-emerald-400 shadow-xs"
+                      : "text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white"
                   }`}
                 >
                   Break (5m)
@@ -214,8 +214,8 @@ export function PomodoroTimer() {
                   onClick={() => switchMode("longBreak")}
                   className={`py-1.5 rounded-lg transition-all ${
                     mode === "longBreak"
-                      ? "bg-white dark:bg-stone-900 text-indigo-600 shadow-xs"
-                      : "text-stone-600 dark:text-stone-400 hover:text-stone-900"
+                      ? "bg-white dark:bg-[#111827] text-indigo-600 dark:text-sky-400 shadow-xs"
+                      : "text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white"
                   }`}
                 >
                   Rest (15m)
@@ -236,7 +236,7 @@ export function PomodoroTimer() {
                 </div>
 
                 {/* Progress bar */}
-                <div className="mt-3 w-full bg-stone-100 dark:bg-stone-800 h-1.5 rounded-full overflow-hidden">
+                <div className="mt-3 w-full bg-stone-100 dark:bg-[#182338] h-1.5 rounded-full overflow-hidden">
                   <div
                     className={`h-full transition-all duration-1000 ${
                       mode === "focus"
@@ -257,7 +257,7 @@ export function PomodoroTimer() {
                   value={goal}
                   onChange={(e) => setGoal(e.target.value)}
                   placeholder="What are you studying right now?"
-                  className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-xl text-stone-900 dark:text-stone-100 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-[#c96442]/30"
+                  className="w-full px-3 py-1.5 text-xs bg-stone-50 dark:bg-[#090e1a] border border-stone-200 dark:border-[#26354d] rounded-xl text-stone-900 dark:text-slate-100 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-[#c96442]/30"
                 />
               </div>
 
@@ -267,8 +267,8 @@ export function PomodoroTimer() {
                   onClick={() => setIsRunning(!isRunning)}
                   className={`px-6 py-2.5 rounded-xl font-bold text-xs flex items-center gap-2 text-white shadow-md transition-all transform active:scale-95 ${
                     isRunning
-                      ? "bg-stone-800 dark:bg-stone-700 hover:bg-stone-900 shadow-stone-800/20"
-                      : "bg-[#c96442] hover:bg-[#b05536] shadow-[#c96442]/30"
+                      ? "bg-stone-800 dark:bg-slate-700 hover:bg-stone-900 shadow-stone-800/20"
+                      : "bg-[#c96442] dark:bg-[#e07a56] hover:bg-[#b05536] dark:hover:bg-[#eb8b69] shadow-[#c96442]/30"
                   }`}
                 >
                   {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -277,7 +277,7 @@ export function PomodoroTimer() {
 
                 <button
                   onClick={resetTimer}
-                  className="p-2.5 rounded-xl border border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition"
+                  className="p-2.5 rounded-xl border border-stone-200 dark:border-[#26354d] text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-[#182338] transition"
                   title="Reset Timer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
