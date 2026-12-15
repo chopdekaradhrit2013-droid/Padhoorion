@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest } from "@/lib/server-auth";
 import { createSessionToken, COOKIE_NAME } from "@/lib/auth";
-import { sendVerificationEmail } from "@/lib/email";
+import { buildAppOrigin, sendVerificationEmail } from "@/lib/email";
 
 export async function POST(request: Request) {
   try {
@@ -26,18 +26,31 @@ export async function POST(request: Request) {
         data: { verificationToken: newCode },
       });
 
+      const origin = buildAppOrigin(request);
+      const verifyLink = `${origin}/verify?email=${encodeURIComponent(cleanEmail)}&code=${newCode}`;
+
       // Dispatch new code to Gmail/inbox immediately
       const emailResult = await sendVerificationEmail({
         to: cleanEmail,
         username: existingUser.username,
         code: newCode,
+        verifyLink,
       });
+
+      if (!emailResult.delivered) {
+        return NextResponse.json(
+          {
+            error: `Could not send verification email (${emailResult.error || "email delivery unavailable"}).`,
+            emailDelivered: false,
+          },
+          { status: 503 }
+        );
+      }
 
       return NextResponse.json({
         success: true,
         message: `A fresh 6-digit verification code has been dispatched to your inbox (${cleanEmail}).`,
-        emailDelivered: emailResult.delivered,
-        verificationCode: newCode,
+        emailDelivered: true,
       });
     }
 
@@ -107,10 +120,15 @@ export async function POST(request: Request) {
         user: updatedUser,
       });
 
+      const isHttps =
+        request.headers.get("x-forwarded-proto") === "https" ||
+        request.url.startsWith("https://");
+
       response.cookies.set({
         name: COOKIE_NAME,
         value: sessionToken,
         httpOnly: true,
+        secure: isHttps,
         path: "/",
         maxAge: 30 * 24 * 60 * 60,
         sameSite: "lax",

@@ -957,6 +957,53 @@ async function runTests() {
       'Student can remove uploaded profile picture back to initial badge'
     );
 
+    console.log('\n--- SUITE 27: Automated Email Verification & Admin Email Settings ---');
+    const emailCfgRes = await request('GET', '/api/admin/email-settings', null, { Cookie: adminCookie });
+    assert(
+      emailCfgRes.status === 200 &&
+      typeof emailCfgRes.data.verificationActive === 'boolean' &&
+      ['database', 'env', 'none'].includes(emailCfgRes.data.source),
+      'Admin email settings API returns verificationActive and persistent source'
+    );
+
+    const { PrismaClient: E2EPrisma } = require('@prisma/client');
+    const ep = new E2EPrisma();
+    const pendingEmail = `verify_e2e_${Date.now()}@gmail.com`;
+    const pendingUser = await ep.user.create({
+      data: {
+        username: `VerifyUser_${Date.now().toString().slice(-4)}`,
+        email: pendingEmail,
+        passwordHash: 'dummyhash',
+        grade: '9th Grade',
+        role: 'STUDENT',
+        isVerified: false,
+        verificationToken: '654321',
+      },
+    });
+    createdUserIds.push(pendingUser.id);
+    await ep.$disconnect();
+
+    const badVerify = await request('POST', '/api/auth/verify', {
+      email: pendingEmail,
+      code: '000000',
+    });
+    assert(badVerify.status === 400, 'Wrong 6-digit verification code is rejected (400)');
+
+    const goodVerify = await request('POST', '/api/auth/verify', {
+      email: pendingEmail,
+      code: '654321',
+    });
+    assert(
+      goodVerify.status === 200 &&
+      goodVerify.data.success === true &&
+      goodVerify.data.user?.isVerified === true &&
+      parseCookies(goodVerify).includes('padho_session='),
+      'Valid 6-digit code verifies account and issues persistent session cookie'
+    );
+
+    const verifyPageRes = await request('GET', `/verify?email=${encodeURIComponent(pendingEmail)}`);
+    assert(verifyPageRes.status === 200, 'Verification page renders cleanly with HTTP 200');
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

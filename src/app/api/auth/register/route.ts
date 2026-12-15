@@ -4,6 +4,11 @@ import { hashPassword, createSessionToken, COOKIE_NAME } from "@/lib/auth";
 import { GRADES } from "@/lib/constants";
 import { ensureAdminBootstrapped } from "@/lib/bootstrap-admin";
 import { isValidStoredAvatarValue } from "@/lib/avatar-upload";
+import {
+  buildAppOrigin,
+  isAutomatedEmailVerificationActive,
+  sendVerificationEmail,
+} from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -97,8 +102,12 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await hashPassword(password);
+    const shouldVerifyEmail = await isAutomatedEmailVerificationActive();
+    const verificationCode = shouldVerifyEmail
+      ? Math.floor(100000 + Math.random() * 900000).toString()
+      : null;
 
-    const user = await prisma.user.create({
+    let user = await prisma.user.create({
       data: {
         username: cleanUsername,
         email: cleanEmail,
@@ -106,8 +115,8 @@ export async function POST(request: Request) {
         grade,
         avatarUrl: typeof avatarUrl === "string" && avatarUrl.trim() ? avatarUrl.trim() : null,
         role: "STUDENT",
-        isVerified: true,
-        verificationToken: null,
+        isVerified: !shouldVerifyEmail,
+        verificationToken: verificationCode,
       },
       select: {
         id: true,
@@ -119,6 +128,47 @@ export async function POST(request: Request) {
         isVerified: true,
       },
     });
+
+    if (shouldVerifyEmail && verificationCode) {
+      const origin = buildAppOrigin(request);
+      const verifyLink = `${origin}/verify?email=${encodeURIComponent(cleanEmail)}&code=${verificationCode}`;
+      const emailResult = await sendVerificationEmail({
+        to: cleanEmail,
+        username: cleanUsername,
+        code: verificationCode,
+        verifyLink,
+      });
+
+      if (emailResult.delivered) {
+        return NextResponse.json(
+          {
+            message: `We sent a 6-digit verification code to ${cleanEmail}. Check your inbox to activate your account!`,
+            user,
+            requiresVerification: true,
+            emailDelivered: true,
+          },
+          { status: 201 }
+        );
+      }
+
+      // Fail-open safeguard: if external SMTP fails at runtime, auto-activate instead of stranding the student
+      console.warn(
+        `[REGISTER EMAIL FALLBACK] Email delivery failed for ${cleanEmail} (${emailResult.error}); auto-activating student account.`
+      );
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { isVerified: true, verificationToken: null },
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          grade: true,
+          role: true,
+          avatarUrl: true,
+          isVerified: true,
+        },
+      });
+    }
 
     const token = await createSessionToken({
       userId: user.id,

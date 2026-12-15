@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
+import { getEmailConfigStatus } from "@/lib/email";
 import nodemailer from "nodemailer";
 import fs from "fs";
 import path from "path";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
@@ -10,13 +14,8 @@ export async function GET() {
     if (!user) return unauthorizedResponse();
     if (user.role !== "ADMIN") return forbiddenResponse("Admin access required.");
 
-    const gmailUser = process.env.GMAIL_USER || process.env.SMTP_USER || "";
-    const hasPassword = Boolean(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS);
-
-    return NextResponse.json({
-      configured: Boolean(gmailUser && hasPassword),
-      gmailUser,
-    });
+    const status = await getEmailConfigStatus();
+    return NextResponse.json(status);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -28,8 +27,23 @@ export async function POST(request: Request) {
     if (!user) return unauthorizedResponse();
     if (user.role !== "ADMIN") return forbiddenResponse("Admin access required.");
 
-    const body = await request.json();
-    const { gmailUser, appPassword, testRecipient } = body;
+    const body = await request.json().catch(() => ({}));
+    const { gmailUser, appPassword, testRecipient, enableOnly } = body;
+
+    // Allow toggling verification back on cleanly if credentials already exist
+    if (enableOnly === true) {
+      await prisma.appSetting.upsert({
+        where: { key: "email_verification_enabled" },
+        update: { value: "true" },
+        create: { key: "email_verification_enabled", value: "true" },
+      });
+      const status = await getEmailConfigStatus();
+      return NextResponse.json({
+        success: true,
+        ...status,
+        message: "Automated email verification re-enabled.",
+      });
+    }
 
     if (!gmailUser || !appPassword) {
       return NextResponse.json(
@@ -41,7 +55,7 @@ export async function POST(request: Request) {
     const cleanUser = gmailUser.trim();
     const cleanPass = appPassword.trim().replace(/\s+/g, "");
 
-    // 1. Test SMTP Connection with Google
+    // 1. Test live SMTP connection with Google
     const transporter = nodemailer.createTransport({
       service: "gmail",
       auth: {
@@ -53,7 +67,6 @@ export async function POST(request: Request) {
     try {
       await transporter.verify();
     } catch (verifyErr: any) {
-      console.error("[GMAIL TEST VERIFY ERROR]:", verifyErr.message);
       return NextResponse.json(
         {
           error: `Google rejected the credentials: ${verifyErr.message}. Make sure 2-Step Verification is enabled on your Google Account and generate a 16-character App Password at https://myaccount.google.com/apppasswords`,
@@ -62,22 +75,22 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Optionally dispatch a test email
+    // 2. Dispatch live test email
     const recipient = testRecipient ? testRecipient.trim() : cleanUser;
     try {
       await transporter.sendMail({
         from: `PadhoOrion <${cleanUser}>`,
         to: recipient,
-        subject: "PadhoOrion Gmail Delivery Test Success! 🎉",
-        text: "Congratulations! PadhoOrion is now connected to Gmail. Verification codes will be delivered live to students' inboxes.",
+        subject: "PadhoOrion Automated Email Verification Active!",
+        text: "Congratulations! PadhoOrion automated email verification is now connected to Gmail and active.",
         html: `
           <div style="font-family: sans-serif; padding: 20px; border: 1px solid #e9e6dc; border-radius: 12px; background: #faf9f5;">
-            <h2 style="color: #c96442; margin-top: 0;">PadhoOrion Email System Active! 🎉</h2>
+            <h2 style="color: #c96442; margin-top: 0;">PadhoOrion Automated Email Verification Active!</h2>
             <p style="font-size: 14px; color: #3d3929;">
-              This test confirms that your Gmail account (<strong>${cleanUser}</strong>) is successfully authenticated.
+              Your Gmail sender account (<strong>${cleanUser}</strong>) is verified and saved permanently.
             </p>
             <p style="font-size: 13px; color: #57534e;">
-              All future student verification codes and official warnings will now be sent straight to users' real email inboxes.
+              New students signing up will automatically receive a 6-digit verification code and 1-click verify link.
             </p>
           </div>
         `,
@@ -86,28 +99,41 @@ export async function POST(request: Request) {
       console.error("[GMAIL TEST SEND ERROR]:", sendErr.message);
     }
 
-    // 3. Update runtime process.env
+    // 3. Persist in database (survives Vercel serverless cold starts)
+    await Promise.all([
+      prisma.appSetting.upsert({
+        where: { key: "email_gmail_user" },
+        update: { value: cleanUser },
+        create: { key: "email_gmail_user", value: cleanUser },
+      }),
+      prisma.appSetting.upsert({
+        where: { key: "email_gmail_app_password" },
+        update: { value: cleanPass },
+        create: { key: "email_gmail_app_password", value: cleanPass },
+      }),
+      prisma.appSetting.upsert({
+        where: { key: "email_verification_enabled" },
+        update: { value: "true" },
+        create: { key: "email_verification_enabled", value: "true" },
+      }),
+    ]);
+
+    // 4. Update runtime process.env & local .env if writable
     process.env.GMAIL_USER = cleanUser;
     process.env.GMAIL_APP_PASSWORD = cleanPass;
     process.env.SMTP_USER = cleanUser;
     process.env.SMTP_PASS = cleanPass;
 
-    // 4. Update .env file on disk
     try {
       const envPath = path.resolve(process.cwd(), ".env");
-      let envContent = "";
-      if (fs.existsSync(envPath)) {
-        envContent = fs.readFileSync(envPath, "utf-8");
-      }
+      let envContent = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf-8") : "";
 
-      // Update GMAIL_USER
       if (/^GMAIL_USER=.*$/m.test(envContent)) {
         envContent = envContent.replace(/^GMAIL_USER=.*$/m, `GMAIL_USER="${cleanUser}"`);
       } else {
         envContent += `\nGMAIL_USER="${cleanUser}"`;
       }
 
-      // Update GMAIL_APP_PASSWORD
       if (/^GMAIL_APP_PASSWORD=.*$/m.test(envContent)) {
         envContent = envContent.replace(/^GMAIL_APP_PASSWORD=.*$/m, `GMAIL_APP_PASSWORD="${cleanPass}"`);
       } else {
@@ -115,13 +141,17 @@ export async function POST(request: Request) {
       }
 
       fs.writeFileSync(envPath, envContent, "utf-8");
-    } catch (fileErr) {
-      console.error("[ENV WRITE ERROR]:", fileErr);
+    } catch {
+      // Expected on Vercel read-only filesystem; database persistence above handles cloud
     }
 
     return NextResponse.json({
       success: true,
-      message: `Gmail connected! A confirmation test email was sent to ${recipient}. Live inbox delivery is now ACTIVE.`,
+      configured: true,
+      verificationActive: true,
+      gmailUser: cleanUser,
+      source: "database",
+      message: `Gmail connected & saved permanently! A confirmation email was sent to ${recipient}. Automated email verification is now ACTIVE.`,
     });
   } catch (error: any) {
     console.error("Email settings save error:", error);
@@ -129,3 +159,29 @@ export async function POST(request: Request) {
   }
 }
 
+export async function DELETE() {
+  try {
+    const user = await getAuthUserFromRequest();
+    if (!user) return unauthorizedResponse();
+    if (user.role !== "ADMIN") return forbiddenResponse("Admin access required.");
+
+    await Promise.all([
+      prisma.appSetting.deleteMany({
+        where: { key: { in: ["email_gmail_user", "email_gmail_app_password"] } },
+      }),
+      prisma.appSetting.upsert({
+        where: { key: "email_verification_enabled" },
+        update: { value: "false" },
+        create: { key: "email_verification_enabled", value: "false" },
+      }),
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      verificationActive: false,
+      message: "Automated email verification paused (accounts activate immediately without email codes).",
+    });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}

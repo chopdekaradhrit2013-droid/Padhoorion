@@ -68,6 +68,14 @@ export default function RegisterPage() {
         throw new Error(data.error || "Failed to register");
       }
 
+      if (data.requiresVerification) {
+        setSuccessNotice(data.message || `Verification code sent to ${email}! Redirecting...`);
+        setTimeout(() => {
+          router.push(`/verify?email=${encodeURIComponent(data.user?.email || email.trim())}&sent=1`);
+        }, 700);
+        return;
+      }
+
       setSuccessNotice("Account created successfully! Welcome to PadhoOrion.");
       await refreshUser();
 

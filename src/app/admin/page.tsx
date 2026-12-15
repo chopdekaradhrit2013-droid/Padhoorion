@@ -47,6 +47,8 @@ export default function AdminDashboardPage() {
 
   // Email settings state
   const [gmailConfigured, setGmailConfigured] = useState(false);
+  const [emailVerificationActive, setEmailVerificationActive] = useState(false);
+  const [emailConfigSource, setEmailConfigSource] = useState<"database" | "env" | "none">("none");
   const [configuredGmailUser, setConfiguredGmailUser] = useState("");
   const [gmailInput, setGmailInput] = useState("chopdekaradhrit2013@gmail.com");
   const [appPasswordInput, setAppPasswordInput] = useState("");
@@ -248,6 +250,8 @@ export default function AdminDashboardPage() {
       if (res.ok) {
         const data = await res.json();
         setGmailConfigured(Boolean(data.configured));
+        setEmailVerificationActive(Boolean(data.verificationActive));
+        setEmailConfigSource(data.source || "none");
         if (data.gmailUser) {
           setConfiguredGmailUser(data.gmailUser);
           setGmailInput(data.gmailUser);
@@ -255,6 +259,25 @@ export default function AdminDashboardPage() {
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handlePauseEmailVerification = async () => {
+    setEmailTesting(true);
+    setEmailSettingsNotice(null);
+    setEmailSettingsError(null);
+    try {
+      const res = await fetch("/api/admin/email-settings", { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to pause email verification.");
+      setGmailConfigured(false);
+      setEmailVerificationActive(false);
+      setEmailSettingsNotice(data.message);
+      await fetchEmailSettings();
+    } catch (err: any) {
+      setEmailSettingsError(err.message || "Error updating email settings.");
+    } finally {
+      setEmailTesting(false);
     }
   };
 
@@ -278,6 +301,8 @@ export default function AdminDashboardPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         setGmailConfigured(true);
+        setEmailVerificationActive(true);
+        setEmailConfigSource("database");
         setConfiguredGmailUser(gmailInput.trim());
         setAppPasswordInput("");
         setEmailSettingsNotice(data.message);
@@ -2084,22 +2109,32 @@ export default function AdminDashboardPage() {
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="font-extrabold text-xl text-slate-900 tracking-tight flex items-center gap-2">
-                <span>Gmail Inbox Delivery Setup</span>
-                {gmailConfigured ? (
+              <h2 className="font-extrabold text-xl text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
+                <span>Automated Email Verification Setup</span>
+                {emailVerificationActive ? (
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
-                    ACTIVE ✓
+                    ACTIVE ✓ ({emailConfigSource === "database" ? "Saved in DB" : "Env Vars"})
                   </span>
                 ) : (
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
-                    SETUP PENDING
+                    SETUP PENDING (INSTANT SIGNUP)
                   </span>
                 )}
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Deliver 6-digit registration codes and community warnings directly to students&apos; real Gmail inboxes.
+                Automatically sends a 6-digit verification code and 1-click verify link to every new student&apos;s inbox. Credentials saved here persist permanently in the database.
               </p>
             </div>
+            {emailVerificationActive && (
+              <button
+                type="button"
+                disabled={emailTesting}
+                onClick={handlePauseEmailVerification}
+                className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold shrink-0"
+              >
+                Pause Verification
+              </button>
+            )}
           </div>
 
           {emailSettingsNotice && (
@@ -2188,7 +2223,7 @@ export default function AdminDashboardPage() {
                 </li>
               </ol>
               <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-xl text-indigo-950 text-[11px] leading-relaxed">
-                💡 <strong>Safety Guarantee:</strong> If live Gmail is not yet active, students signing up will see their 6-digit code on screen so registration is never blocked.
+                💡 <strong>Zero-Lockout Guarantee:</strong> While Gmail/SMTP is not configured (or paused), accounts activate immediately. Once activated here (or via <code>GMAIL_USER</code> &amp; <code>GMAIL_APP_PASSWORD</code> env vars), every new signup sends a live verification email with both a 6-digit code and a 1-click verify button.
               </div>
             </div>
 

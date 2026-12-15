@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma, isEphemeralVercelSqlite } from "@/lib/prisma";
 import { verifyPassword, createSessionToken, COOKIE_NAME } from "@/lib/auth";
 import { ensureAdminBootstrapped } from "@/lib/bootstrap-admin";
+import { isAutomatedEmailVerificationActive } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 
@@ -90,9 +91,22 @@ export async function POST(request: Request) {
     }
 
     if (!user.isVerified) {
+      const verificationRequired =
+        Boolean(user.verificationToken) && (await isAutomatedEmailVerificationActive());
+      if (verificationRequired) {
+        return NextResponse.json(
+          {
+            error: `Please verify your email (${user.email}) using the 6-digit code sent to your inbox before logging in.`,
+            requiresVerification: true,
+            email: user.email,
+          },
+          { status: 403 }
+        );
+      }
+
       await prisma.user.update({
         where: { id: user.id },
-        data: { isVerified: true },
+        data: { isVerified: true, verificationToken: null },
       });
     }
 
