@@ -8,6 +8,11 @@ const JWT_SECRET = new TextEncoder().encode(
 );
 
 export const COOKIE_NAME = "padho_session";
+export const ACTIVE_ONLINE_WINDOW_MS = 3 * 60 * 1000; // 3 minutes = currently active on site
+
+export function getOnlineCutoffDate(): Date {
+  return new Date(Date.now() - ACTIVE_ONLINE_WINDOW_MS);
+}
 
 export interface SessionPayload {
   userId: string;

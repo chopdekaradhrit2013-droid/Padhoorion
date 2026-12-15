@@ -120,6 +120,7 @@ export async function POST(request: Request) {
         role: "STUDENT",
         isVerified: !shouldVerifyEmail,
         verificationToken: verificationCode,
+        lastActiveAt: !shouldVerifyEmail ? new Date() : null,
       },
       select: {
         id: true,
@@ -160,7 +161,7 @@ export async function POST(request: Request) {
       );
       user = await prisma.user.update({
         where: { id: user.id },
-        data: { isVerified: true, verificationToken: null },
+        data: { isVerified: true, verificationToken: null, lastActiveAt: new Date() },
         select: {
           id: true,
           username: true,

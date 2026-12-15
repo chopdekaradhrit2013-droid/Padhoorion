@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, forbiddenResponse, unauthorizedResponse } from "@/lib/server-auth";
 import { containsInsensitive, tokenizeQuery } from "@/lib/prisma-search";
 import { issueStudentWarning, removeStudentWarning } from "@/lib/moderation";
+import { getOnlineCutoffDate } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,10 @@ export async function GET(request: Request) {
       }));
     }
 
-    if (filter === "active") {
+    if (filter === "online") {
+      where.isBanned = false;
+      where.lastActiveAt = { gte: getOnlineCutoffDate() };
+    } else if (filter === "active") {
       where.isBanned = false;
     } else if (filter === "warned") {
       where.warningCount = { gt: 0 };
@@ -44,7 +48,7 @@ export async function GET(request: Request) {
 
     const users = await prisma.user.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: filter === "online" ? { lastActiveAt: "desc" } : { createdAt: "desc" },
       select: {
         id: true,
         username: true,
@@ -59,6 +63,7 @@ export async function GET(request: Request) {
         warningCount: true,
         lastWarningReason: true,
         lastWarningAt: true,
+        lastActiveAt: true,
         createdAt: true,
         updatedAt: true,
         _count: {

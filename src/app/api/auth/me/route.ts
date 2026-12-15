@@ -10,13 +10,19 @@ export async function GET() {
     return NextResponse.json({ user: null });
   }
 
-  // Get unread notification count
-  const unreadCount = await prisma.notification.count({
-    where: {
-      userId: user.id,
-      isRead: false,
-    },
-  });
+  // Update live presence & get unread notification count
+  const [, unreadCount] = await Promise.all([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { lastActiveAt: new Date() },
+    }),
+    prisma.notification.count({
+      where: {
+        userId: user.id,
+        isRead: false,
+      },
+    }),
+  ]);
 
   return NextResponse.json({
     user: {

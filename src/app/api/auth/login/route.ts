@@ -106,7 +106,12 @@ export async function POST(request: Request) {
 
       await prisma.user.update({
         where: { id: user.id },
-        data: { isVerified: true, verificationToken: null },
+        data: { isVerified: true, verificationToken: null, lastActiveAt: new Date() },
+      });
+    } else {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { lastActiveAt: new Date() },
       });
     }
 

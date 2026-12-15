@@ -1027,6 +1027,55 @@ async function runTests() {
       `Registration fails open cleanly in ${elapsedMs}ms when SMTP rejects/times out (no connection drop)`
     );
 
+    // 28. Live Active Users Presence Tracking (Online Now vs All Non-Banned)
+    console.log('\n28. Testing Live Active Users Presence (Heartbeat & Logout)...');
+    const onlineName = `OnlineNow_${Date.now().toString().slice(-4)}`;
+    const onlineReg = await request('POST', '/api/auth/register', {
+      username: onlineName,
+      email: `${onlineName.toLowerCase()}@gmail.com`,
+      password: 'StudentPass@123',
+      confirmPassword: 'StudentPass@123',
+      grade: '9th Grade',
+    });
+    const onlineUserId = onlineReg.data?.user?.id;
+    const onlineCookie = parseCookies(onlineReg);
+    if (onlineUserId) createdUserIds.push(onlineUserId);
+
+    const hbRes = await request('POST', '/api/auth/heartbeat', {}, { Cookie: onlineCookie });
+    assert(hbRes.status === 200 && hbRes.data.ok === true, 'Authenticated heartbeat updates live presence timestamp');
+
+    const onlineListRes = await request('GET', '/api/admin/users?filter=online', null, { Cookie: adminCookie });
+    const onlineOverviewRes = await request('GET', '/api/admin/overview', null, { Cookie: adminCookie });
+    assert(
+      onlineListRes.status === 200 &&
+      (onlineListRes.data.users || []).some((u) => u.id === onlineUserId) &&
+      onlineOverviewRes.data?.stats?.activeUsersCount >= 1,
+      'Admin Active Users (filter=online) and overview activeUsersCount include currently active user'
+    );
+
+    await request('POST', '/api/auth/logout', {}, { Cookie: onlineCookie });
+    const afterLogoutOnline = await request('GET', '/api/admin/users?filter=online', null, { Cookie: adminCookie });
+    assert(
+      afterLogoutOnline.status === 200 &&
+      !(afterLogoutOnline.data.users || []).some((u) => u.id === onlineUserId),
+      'Logged-out user is immediately removed from live Active Users list'
+    );
+
+    // Verify stale activity (> 3 min ago) is excluded from filter=online while retained in filter=active
+    const ep3 = new E2EPrisma();
+    await ep3.user.update({
+      where: { id: onlineUserId },
+      data: { lastActiveAt: new Date(Date.now() - 10 * 60 * 1000) },
+    });
+    await ep3.$disconnect();
+    const staleOnlineRes = await request('GET', '/api/admin/users?filter=online', null, { Cookie: adminCookie });
+    const directoryActiveRes = await request('GET', '/api/admin/users?filter=active', null, { Cookie: adminCookie });
+    assert(
+      !(staleOnlineRes.data.users || []).some((u) => u.id === onlineUserId) &&
+      (directoryActiveRes.data.users || []).some((u) => u.id === onlineUserId),
+      'Stale user (>3m idle) is excluded from live Active Users while retained in Not Banned directory'
+    );
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

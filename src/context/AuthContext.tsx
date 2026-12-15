@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 
 export interface User {
   id: string;
@@ -40,6 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const pathname = usePathname();
 
   const refreshUser = async () => {
     try {
@@ -60,6 +61,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshUser();
   }, []);
+
+  // Live active presence heartbeat so Admin "Active Users" reflects users currently on the site
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const pingHeartbeat = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      fetch("/api/auth/heartbeat", { method: "POST", keepalive: true }).catch(() => {});
+    };
+
+    pingHeartbeat();
+    const interval = setInterval(pingHeartbeat, 45_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") pingHeartbeat();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [user?.id, pathname]);
 
   const logout = async () => {
     try {

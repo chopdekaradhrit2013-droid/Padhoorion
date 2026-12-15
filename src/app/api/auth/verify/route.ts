@@ -96,6 +96,7 @@ export async function POST(request: Request) {
         data: {
           isVerified: true,
           verificationToken: null,
+          lastActiveAt: new Date(),
         },
         select: {
           id: true,
@@ -154,6 +155,7 @@ export async function POST(request: Request) {
       data: {
         isVerified: true,
         verificationToken: null,
+        lastActiveAt: new Date(),
       },
     });
 

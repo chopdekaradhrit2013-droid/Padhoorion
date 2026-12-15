@@ -59,7 +59,7 @@ export default function AdminDashboardPage() {
   const [sendingTestCode, setSendingTestCode] = useState(false);
   const [testCodeResult, setTestCodeResult] = useState<{ code: string; email: string } | null>(null);
 
-  // Active Users tab state (filter=active)
+  // Live Active Users tab state (filter=online)
   const [activeUsersList, setActiveUsersList] = useState<any[]>([]);
   const [activeUserSearch, setActiveUserSearch] = useState("");
   const [activeUserLoading, setActiveUserLoading] = useState(false);
@@ -167,7 +167,7 @@ export default function AdminDashboardPage() {
   const fetchActiveUsers = async (search = activeUserSearch) => {
     setActiveUserLoading(true);
     try {
-      const res = await fetch(`/api/admin/users?filter=active&search=${encodeURIComponent(search)}`);
+      const res = await fetch(`/api/admin/users?filter=online&search=${encodeURIComponent(search)}`);
       if (res.ok) {
         const data = await res.json();
         setActiveUsersList(data.users || []);
@@ -428,6 +428,18 @@ export default function AdminDashboardPage() {
       if (activeTab === "email") fetchEmailSettings();
     }
   }, [user, activeTab, allUserFilter]);
+
+  // Keep live online count & Active Users list refreshed every 20 seconds
+  useEffect(() => {
+    if (!user || user.role !== "ADMIN") return;
+    const interval = setInterval(() => {
+      fetchStats();
+      if (activeTab === "active-users") {
+        fetchActiveUsers(activeUserSearch);
+      }
+    }, 20_000);
+    return () => clearInterval(interval);
+  }, [user, activeTab, activeUserSearch]);
 
   const handleDeleteAnyPost = async () => {
     if (!deleteModalPost) return;
@@ -860,7 +872,7 @@ export default function AdminDashboardPage() {
             }`}
           >
             <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-            <span>Active Users ({stats?.activeUsersCount ?? stats?.totalUsers ?? 0})</span>
+            <span>Active Users Now ({stats?.activeUsersCount ?? 0})</span>
           </button>
 
           {/* Admin Exclusive All Registered Users Tab */}
@@ -1090,12 +1102,12 @@ export default function AdminDashboardPage() {
               className="p-4 bg-white hover:bg-emerald-50/40 border border-slate-200 hover:border-emerald-400 rounded-xl shadow-xs text-left transition-all group"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs text-slate-400 uppercase font-bold">Active Users</span>
+                <span className="text-xs text-slate-400 uppercase font-bold">Active Users Now</span>
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               </div>
-              <div className="text-2xl font-extrabold text-emerald-600 mt-1">{stats.activeUsersCount ?? stats.totalUsers}</div>
+              <div className="text-2xl font-extrabold text-emerald-600 mt-1">{stats.activeUsersCount ?? 0}</div>
               <div className="text-[11px] text-emerald-700 font-semibold mt-1 flex items-center gap-1 group-hover:underline">
-                <span>View Active Only</span>
+                <span>Currently Online</span>
                 <span>&rarr;</span>
               </div>
             </button>
@@ -1167,11 +1179,11 @@ export default function AdminDashboardPage() {
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
                 <h2 className="font-extrabold text-lg text-slate-900">
-                  Active Users ({activeUsersList.length})
+                  Active Users Now ({activeUsersList.length})
                 </h2>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                Students and members currently in good standing. Banned or suspended accounts are filtered out.
+                Users currently browsing or using PadhoOrion right now (active within the last 3 minutes). Updates automatically in real time.
               </p>
             </div>
             <div className="relative max-w-xs">
@@ -1194,12 +1206,22 @@ export default function AdminDashboardPage() {
                   <th className="p-3">User & Grade Tag</th>
                   <th className="p-3">Email Address</th>
                   <th className="p-3">Role</th>
+                  <th className="p-3">Live Activity</th>
                   <th className="p-3">Uploads</th>
                   <th className="p-3">Standing Status</th>
                   <th className="p-3 text-right">Administrative Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
+                {activeUsersList.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                      {activeUserLoading
+                        ? "Checking who is currently using PadhoOrion..."
+                        : "No users are currently active on the website right now."}
+                    </td>
+                  </tr>
+                )}
                 {activeUsersList.map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50/60">
                     <td className="p-3">
@@ -1216,6 +1238,14 @@ export default function AdminDashboardPage() {
                       }`}>
                         {u.role}
                       </span>
+                    </td>
+                    <td className="p-3">
+                      <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>
+                          {u.lastActiveAt ? `Online • ${formatTimeAgo(u.lastActiveAt)}` : "Online now"}
+                        </span>
+                      </div>
                     </td>
                     <td className="p-3 text-slate-900 font-semibold">{u._count?.resources ?? 0}</td>
                     <td className="p-3">
@@ -1373,8 +1403,8 @@ export default function AdminDashboardPage() {
                   : "bg-white hover:bg-emerald-50/50 border-slate-200 text-slate-700"
               }`}
             >
-              <div className="text-[10px] uppercase font-bold tracking-wider opacity-70">Active Users</div>
-              <div className="text-xl font-black mt-0.5 text-emerald-600 group-hover:text-emerald-700">{stats?.activeUsersCount ?? stats?.totalUsers ?? 0}</div>
+              <div className="text-[10px] uppercase font-bold tracking-wider opacity-70">Not Banned</div>
+              <div className="text-xl font-black mt-0.5 text-emerald-600 group-hover:text-emerald-700">{stats?.nonBannedUsersCount ?? stats?.totalUsers ?? 0}</div>
             </button>
 
             <button
@@ -1429,7 +1459,7 @@ export default function AdminDashboardPage() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { key: "all" as const, label: "All Users" },
-                  { key: "active" as const, label: "Active Only" },
+                  { key: "active" as const, label: "Not Banned" },
                   { key: "warned" as const, label: "Warned" },
                   { key: "banned" as const, label: "Banned" },
                   { key: "student" as const, label: "Students" },

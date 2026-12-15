@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma, isEphemeralVercelSqlite } from "@/lib/prisma";
 import { getAuthUserFromRequest, forbiddenResponse, unauthorizedResponse } from "@/lib/server-auth";
+import { getOnlineCutoffDate } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +11,12 @@ export async function GET() {
     if (!user) return unauthorizedResponse();
     if (user.role !== "ADMIN") return forbiddenResponse("Administrator access required.");
 
+    const onlineCutoff = getOnlineCutoffDate();
+
     const [
       totalUsers,
       activeUsersCount,
+      nonBannedUsersCount,
       warnedUsersCount,
       bannedUsersCount,
       adminUsersCount,
@@ -23,6 +27,7 @@ export async function GET() {
       pendingAiReviewsCount,
     ] = await Promise.all([
       prisma.user.count(),
+      prisma.user.count({ where: { isBanned: false, lastActiveAt: { gte: onlineCutoff } } }),
       prisma.user.count({ where: { isBanned: false } }),
       prisma.user.count({ where: { warningCount: { gt: 0 }, isBanned: false } }),
       prisma.user.count({ where: { isBanned: true } }),
@@ -38,6 +43,7 @@ export async function GET() {
       stats: {
         totalUsers,
         activeUsersCount,
+        nonBannedUsersCount,
         warnedUsersCount,
         bannedUsersCount,
         adminUsersCount,
