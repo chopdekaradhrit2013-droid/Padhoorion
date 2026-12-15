@@ -232,78 +232,112 @@ export async function sendVerificationEmail({
 
   let lastError = "";
 
-  // 1. Send via Gmail / custom SMTP
-  if (smtpUser && smtpPass) {
-    try {
-      const isGmail = smtpUser.includes("@gmail.com") || smtpHost.includes("gmail");
-      const transporter = nodemailer.createTransport({
-        service: isGmail ? "gmail" : undefined,
-        host: isGmail ? undefined : smtpHost,
-        port: smtpPort,
-        secure: smtpPort === 465,
-        auth: {
-          user: smtpUser,
-          pass: smtpPass,
-        },
-      });
+  const deliverEmail = async (): Promise<{
+    success: boolean;
+    delivered: boolean;
+    error?: string;
+    messageId?: string;
+  }> => {
+    // 1. Send via Gmail / custom SMTP with strict serverless-safe timeouts
+    if (smtpUser && smtpPass) {
+      try {
+        const isGmail = smtpUser.includes("@gmail.com") || smtpHost.includes("gmail");
+        const transporter = nodemailer.createTransport({
+          service: isGmail ? "gmail" : undefined,
+          host: isGmail ? undefined : smtpHost,
+          port: smtpPort,
+          secure: smtpPort === 465,
+          connectionTimeout: 3500,
+          greetingTimeout: 3500,
+          socketTimeout: 4500,
+          auth: {
+            user: smtpUser,
+            pass: smtpPass,
+          },
+        });
 
-      const senderAddress = smtpUser.includes("@")
-        ? `"PadhoOrion Verification" <${smtpUser}>`
-        : smtpFrom;
+        const senderAddress = smtpUser.includes("@")
+          ? `"PadhoOrion Verification" <${smtpUser}>`
+          : smtpFrom;
 
-      const info = await transporter.sendMail({
-        from: senderAddress,
-        to,
-        subject: `${code} is your PadhoOrion verification code`,
-        headers: {
-          "X-Priority": "1 (Highest)",
-          "X-MSMail-Priority": "High",
-          Importance: "High",
-        },
-        text: `Welcome to PadhoOrion!\n\nYour 6-digit email verification code is: ${code}${
-          verifyLink ? `\n\nOr click here to verify automatically:\n${verifyLink}` : ""
-        }\n\nThis code remains valid for 24 hours.`,
-        html: htmlContent,
-      });
-
-      return { success: true, delivered: true, messageId: info.messageId };
-    } catch (err: any) {
-      lastError = err?.message || "SMTP delivery failed";
-      console.error(`[GMAIL SMTP ERROR] Failed to send email via SMTP to ${to}:`, lastError);
-    }
-  }
-
-  // 2. Custom verified Resend fallback
-  if (resendApiKey) {
-    try {
-      const resendRes = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: resendFrom || "PadhoOrion <onboarding@resend.dev>",
-          to: [to],
+        const info = await transporter.sendMail({
+          from: senderAddress,
+          to,
           subject: `${code} is your PadhoOrion verification code`,
+          headers: {
+            "X-Priority": "1 (Highest)",
+            "X-MSMail-Priority": "High",
+            Importance: "High",
+          },
+          text: `Welcome to PadhoOrion!\n\nYour 6-digit email verification code is: ${code}${
+            verifyLink ? `\n\nOr click here to verify automatically:\n${verifyLink}` : ""
+          }\n\nThis code remains valid for 24 hours.`,
           html: htmlContent,
-          text: `Welcome to PadhoOrion! Your 6-digit email verification code is: ${code}`,
-        }),
-      });
+        });
 
-      const resendData = await resendRes.json();
-      if (resendRes.ok && resendData.id) {
-        return { success: true, delivered: true, messageId: resendData.id };
+        return { success: true, delivered: true, messageId: info.messageId };
+      } catch (err: any) {
+        lastError = err?.message || "SMTP delivery failed";
+        console.error(`[GMAIL SMTP ERROR] Failed to send email via SMTP to ${to}:`, lastError);
       }
-      lastError = resendData?.message || resendRes.statusText;
-    } catch (resendErr: any) {
-      lastError = resendErr?.message || "Resend error";
     }
-  }
 
-  return {
-    success: false,
-    delivered: false,
-    error: lastError || "Email credentials not configured",
+    // 2. Custom verified Resend fallback (strict 4s timeout)
+    if (resendApiKey) {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 4000);
+      try {
+        const resendRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: resendFrom || "PadhoOrion <onboarding@resend.dev>",
+            to: [to],
+            subject: `${code} is your PadhoOrion verification code`,
+            html: htmlContent,
+            text: `Welcome to PadhoOrion! Your 6-digit email verification code is: ${code}`,
+          }),
+        });
+
+        const resendData = await resendRes.json();
+        if (resendRes.ok && resendData.id) {
+          return { success: true, delivered: true, messageId: resendData.id };
+        }
+        lastError = resendData?.message || resendRes.statusText;
+      } catch (resendErr: any) {
+        lastError = resendErr?.message || "Resend error";
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    return {
+      success: false,
+      delivered: false,
+      error: lastError || "Email credentials not configured",
+    };
   };
+
+  // Hard 5.5s guard ensures serverless endpoints never hit Vercel's 10s execution kill limit
+  const timeoutGuard = new Promise<{
+    success: boolean;
+    delivered: boolean;
+    error: string;
+  }>((resolve) =>
+    setTimeout(
+      () =>
+        resolve({
+          success: false,
+          delivered: false,
+          error: "Email server connection timed out.",
+        }),
+      5500
+    )
+  );
+
+  return Promise.race([deliverEmail(), timeoutGuard]);
 }

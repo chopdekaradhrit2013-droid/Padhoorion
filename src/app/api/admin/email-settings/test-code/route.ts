@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
 import { sendVerificationEmail } from "@/lib/email";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 25;
+
 export async function POST(request: Request) {
   try {
     const user = await getAuthUserFromRequest();

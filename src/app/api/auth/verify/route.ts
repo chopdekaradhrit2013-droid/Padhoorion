@@ -4,6 +4,9 @@ import { getAuthUserFromRequest } from "@/lib/server-auth";
 import { createSessionToken, COOKIE_NAME } from "@/lib/auth";
 import { buildAppOrigin, sendVerificationEmail } from "@/lib/email";
 
+export const dynamic = "force-dynamic";
+export const maxDuration = 25;
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));

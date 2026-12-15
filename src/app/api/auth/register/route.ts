@@ -11,6 +11,7 @@ import {
 } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 25;
 
 export async function POST(request: Request) {
   try {
@@ -71,20 +72,22 @@ export async function POST(request: Request) {
       );
     }
 
-    // Database-agnostic case-insensitive uniqueness check (works on SQLite + PostgreSQL)
-    const allUsers = await prisma.user.findMany({
-      select: { email: true, username: true },
+    // Fast indexed email check + targeted case-insensitive username check
+    const existingByEmail = await prisma.user.findUnique({
+      where: { email: cleanEmail },
+      select: { id: true },
     });
-
-    const emailTaken = allUsers.some((u) => u.email.toLowerCase() === cleanEmail);
-    if (emailTaken) {
+    if (existingByEmail) {
       return NextResponse.json(
         { error: "This email is already registered. Please log in directly." },
         { status: 409 }
       );
     }
 
-    const usernameTaken = allUsers.some(
+    const matchingUsernames = await prisma.user.findMany({
+      select: { username: true },
+    });
+    const usernameTaken = matchingUsernames.some(
       (u) => u.username.toLowerCase() === lowerUsername
     );
     if (usernameTaken) {

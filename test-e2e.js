@@ -1004,6 +1004,29 @@ async function runTests() {
     const verifyPageRes = await request('GET', `/verify?email=${encodeURIComponent(pendingEmail)}`);
     assert(verifyPageRes.status === 200, 'Verification page renders cleanly with HTTP 200');
 
+    // Simulate invalid/broken SMTP settings -> registration fails open cleanly within timeout instead of hanging
+    const ep2 = new E2EPrisma();
+    await ep2.appSetting.upsert({ where: { key: 'email_gmail_user' }, update: { value: 'invalid@gmail.com' }, create: { key: 'email_gmail_user', value: 'invalid@gmail.com' } });
+    await ep2.appSetting.upsert({ where: { key: 'email_gmail_app_password' }, update: { value: 'wrongpassword1234' }, create: { key: 'email_gmail_app_password', value: 'wrongpassword1234' } });
+    await ep2.appSetting.upsert({ where: { key: 'email_verification_enabled' }, update: { value: 'true' }, create: { key: 'email_verification_enabled', value: 'true' } });
+    const t0 = Date.now();
+    const failOpenName = `FailOpen_${Date.now().toString().slice(-4)}`;
+    const failOpenReg = await request('POST', '/api/auth/register', {
+      username: failOpenName,
+      email: `${failOpenName.toLowerCase()}@gmail.com`,
+      password: 'StudentPass@123',
+      confirmPassword: 'StudentPass@123',
+      grade: '8th Grade',
+    });
+    const elapsedMs = Date.now() - t0;
+    if (failOpenReg.data?.user?.id) createdUserIds.push(failOpenReg.data.user.id);
+    await ep2.appSetting.deleteMany({ where: { key: { in: ['email_gmail_user', 'email_gmail_app_password', 'email_verification_enabled'] } } });
+    await ep2.$disconnect();
+    assert(
+      failOpenReg.status === 201 && failOpenReg.data.user?.isVerified === true && elapsedMs < 8000,
+      `Registration fails open cleanly in ${elapsedMs}ms when SMTP rejects/times out (no connection drop)`
+    );
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

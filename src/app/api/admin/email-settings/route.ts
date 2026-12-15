@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 25;
 
 export async function GET() {
   try {
@@ -55,9 +56,12 @@ export async function POST(request: Request) {
     const cleanUser = gmailUser.trim();
     const cleanPass = appPassword.trim().replace(/\s+/g, "");
 
-    // 1. Test live SMTP connection with Google
+    // 1. Test live SMTP connection with Google (strict timeout so serverless won't hang)
     const transporter = nodemailer.createTransport({
       service: "gmail",
+      connectionTimeout: 4000,
+      greetingTimeout: 4000,
+      socketTimeout: 5000,
       auth: {
         user: cleanUser,
         pass: cleanPass,
