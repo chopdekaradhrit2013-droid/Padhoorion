@@ -14,6 +14,8 @@ import {
   Layers,
   ArrowRight,
   TrendingUp,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { GRADES } from "@/lib/constants";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -61,6 +63,7 @@ export default function LeaderboardPage() {
   const [selectedGrade, setSelectedGrade] = useState("all");
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAllStandings, setShowAllStandings] = useState(false);
 
   const fetchLeaderboard = async () => {
     setLoading(true);
@@ -80,11 +83,16 @@ export default function LeaderboardPage() {
   };
 
   useEffect(() => {
+    setShowAllStandings(false);
     fetchLeaderboard();
   }, [selectedGrade]);
 
+  const TOP_DISPLAY_LIMIT = 10;
   const topThree = leaderboard.slice(0, 3);
-  const remaining = leaderboard.slice(3);
+  const visibleStandings = showAllStandings
+    ? leaderboard
+    : leaderboard.slice(0, TOP_DISPLAY_LIMIT);
+  const hasMoreStandings = leaderboard.length > TOP_DISPLAY_LIMIT;
 
   return (
     <div className="space-y-8 animate-fade-in max-w-5xl mx-auto">
@@ -250,12 +258,14 @@ export default function LeaderboardPage() {
                 <span>Class Standings & Badges</span>
               </h2>
               <span className="text-xs text-slate-400">
-                {leaderboard.length} Contributors Ranked
+                {hasMoreStandings && !showAllStandings
+                  ? `Top ${visibleStandings.length} of ${leaderboard.length} Ranked`
+                  : `${leaderboard.length} Contributors Ranked`}
               </span>
             </div>
 
             <div className="divide-y divide-slate-100 dark:divide-stone-800">
-              {leaderboard.map((student, idx) => (
+              {visibleStandings.map((student, idx) => (
                 <div
                   key={student.id}
                   className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/60 dark:hover:bg-stone-800/40 transition"
@@ -312,6 +322,31 @@ export default function LeaderboardPage() {
                 </div>
               ))}
             </div>
+
+            {hasMoreStandings && (
+              <div className="p-4 bg-slate-50 dark:bg-stone-800/40 border-t border-slate-200 dark:border-stone-800 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllStandings((prev) => !prev)}
+                  className="px-5 py-2.5 rounded-xl bg-white dark:bg-stone-900 hover:bg-slate-100 border border-slate-200 text-xs font-extrabold text-[#c96442] shadow-2xs transition-all flex items-center gap-2"
+                >
+                  {showAllStandings ? (
+                    <>
+                      <ChevronUp className="w-4 h-4" />
+                      <span>Show Top {TOP_DISPLAY_LIMIT} Only</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="w-4 h-4" />
+                      <span>
+                        See More ({leaderboard.length - TOP_DISPLAY_LIMIT} more{" "}
+                        {leaderboard.length - TOP_DISPLAY_LIMIT === 1 ? "contributor" : "contributors"})
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Badge Showcase Guide */}
