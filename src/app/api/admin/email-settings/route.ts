@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUserFromRequest, unauthorizedResponse, forbiddenResponse } from "@/lib/server-auth";
-import { getEmailConfigStatus } from "@/lib/email";
+import { getEmailConfigStatus, getEmailCredentialsAsync } from "@/lib/email";
 import nodemailer from "nodemailer";
 import fs from "fs";
 import path from "path";
@@ -33,6 +33,13 @@ export async function POST(request: Request) {
 
     // Allow toggling verification back on cleanly if credentials already exist
     if (enableOnly === true) {
+      const existingCreds = await getEmailCredentialsAsync();
+      if (!existingCreds.user || !existingCreds.pass) {
+        return NextResponse.json(
+          { error: "No saved Gmail credentials found. Please enter your Gmail App Password once to save it." },
+          { status: 400 }
+        );
+      }
       await prisma.appSetting.upsert({
         where: { key: "email_verification_enabled" },
         update: { value: "true" },
@@ -42,7 +49,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         ...status,
-        message: "Automated email verification re-enabled.",
+        message: "Automated email verification resumed using your saved credentials.",
       });
     }
 
@@ -163,27 +170,41 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   try {
     const user = await getAuthUserFromRequest();
     if (!user) return unauthorizedResponse();
     if (user.role !== "ADMIN") return forbiddenResponse("Admin access required.");
 
-    await Promise.all([
-      prisma.appSetting.deleteMany({
-        where: { key: { in: ["email_gmail_user", "email_gmail_app_password"] } },
-      }),
+    const { searchParams } = new URL(request.url);
+    const forgetCredentials = searchParams.get("forget") === "true";
+
+    const ops: Promise<any>[] = [
       prisma.appSetting.upsert({
         where: { key: "email_verification_enabled" },
         update: { value: "false" },
         create: { key: "email_verification_enabled", value: "false" },
       }),
-    ]);
+    ];
+
+    if (forgetCredentials) {
+      ops.push(
+        prisma.appSetting.deleteMany({
+          where: { key: { in: ["email_gmail_user", "email_gmail_app_password"] } },
+        })
+      );
+    }
+
+    await Promise.all(ops);
+    const status = await getEmailConfigStatus();
 
     return NextResponse.json({
       success: true,
+      ...status,
       verificationActive: false,
-      message: "Automated email verification paused (accounts activate immediately without email codes).",
+      message: forgetCredentials
+        ? "Saved Gmail credentials cleared and verification paused."
+        : "Automated email verification paused (your saved Gmail App Password stays stored so you can resume in 1 click).",
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });

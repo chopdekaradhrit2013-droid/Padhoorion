@@ -290,12 +290,33 @@ export default function AdminDashboardPage() {
       const res = await fetch("/api/admin/email-settings", { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to pause email verification.");
-      setGmailConfigured(false);
       setEmailVerificationActive(false);
       setEmailSettingsNotice(data.message);
       await fetchEmailSettings();
     } catch (err: any) {
       setEmailSettingsError(err.message || "Error updating email settings.");
+    } finally {
+      setEmailTesting(false);
+    }
+  };
+
+  const handleResumeEmailVerification = async () => {
+    setEmailTesting(true);
+    setEmailSettingsNotice(null);
+    setEmailSettingsError(null);
+    try {
+      const res = await fetch("/api/admin/email-settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enableOnly: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to resume email verification.");
+      setEmailVerificationActive(true);
+      setEmailSettingsNotice(data.message);
+      await fetchEmailSettings();
+    } catch (err: any) {
+      setEmailSettingsError(err.message || "Error resuming email verification.");
     } finally {
       setEmailTesting(false);
     }
@@ -2287,6 +2308,10 @@ export default function AdminDashboardPage() {
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
                     ACTIVE ✓ ({emailConfigSource === "database" ? "Saved in DB" : "Env Vars"})
                   </span>
+                ) : gmailConfigured ? (
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
+                    PAUSED (KEY SAVED ✓)
+                  </span>
                 ) : (
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
                     SETUP PENDING (INSTANT SIGNUP)
@@ -2297,7 +2322,7 @@ export default function AdminDashboardPage() {
                 Automatically sends a 6-digit verification code and 1-click verify link to every new student&apos;s inbox. Credentials saved here persist permanently in the database.
               </p>
             </div>
-            {emailVerificationActive && (
+            {emailVerificationActive ? (
               <button
                 type="button"
                 disabled={emailTesting}
@@ -2306,7 +2331,16 @@ export default function AdminDashboardPage() {
               >
                 Pause Verification
               </button>
-            )}
+            ) : gmailConfigured ? (
+              <button
+                type="button"
+                disabled={emailTesting}
+                onClick={handleResumeEmailVerification}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs shrink-0 disabled:opacity-50"
+              >
+                {emailTesting ? "Resuming..." : "Resume Verification (Saved Key)"}
+              </button>
+            ) : null}
           </div>
 
           {emailSettingsNotice && (
@@ -2362,11 +2396,13 @@ export default function AdminDashboardPage() {
                   required
                   value={appPasswordInput}
                   onChange={(e) => setAppPasswordInput(e.target.value)}
-                  placeholder="abcd efgh ijkl mnop"
+                  placeholder={gmailConfigured ? "•••••••••••••••• (already saved permanently)" : "abcd efgh ijkl mnop"}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
-                  16-character password generated from Google Account (spaces are ignored).
+                  {gmailConfigured
+                    ? `Gmail App Password is saved permanently for ${configuredGmailUser || gmailInput}. Only enter a new 16-character code here if rotating passwords.`
+                    : "16-character password generated from Google Account (spaces are ignored)."}
                 </p>
               </div>
 

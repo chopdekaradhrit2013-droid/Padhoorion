@@ -73,8 +73,21 @@ async function runTests() {
   let createdResourceIds = [];
   let createdAnnId = null;
   let adminCookie = '';
+  let savedEmailSnapshot = null;
 
   try {
+    // Snapshot production AppSetting email keys so running tests preserves saved keys
+    const { PrismaClient: InitPrisma } = require('@prisma/client');
+    const epInit = new InitPrisma();
+    const eKeys = ['email_gmail_user', 'email_gmail_app_password', 'email_verification_enabled'];
+    savedEmailSnapshot = await epInit.appSetting.findMany({ where: { key: { in: eKeys } } });
+    // Temporarily pause live email verification during synthetic E2E signups
+    await epInit.appSetting.upsert({
+      where: { key: 'email_verification_enabled' },
+      update: { value: 'false' },
+      create: { key: 'email_verification_enabled', value: 'false' },
+    });
+    await epInit.$disconnect();
     // 1. Landing Page & Public Active Announcements
     console.log('\n1. Testing Landing Page & Public Announcements...');
     const homeRes = await request('GET', '/');
@@ -1005,7 +1018,11 @@ async function runTests() {
     assert(verifyPageRes.status === 200, 'Verification page renders cleanly with HTTP 200');
 
     // Simulate invalid/broken SMTP settings -> registration fails open cleanly within timeout instead of hanging
+    // Snapshot existing AppSetting email rows so running tests NEVER wipes saved production keys!
     const ep2 = new E2EPrisma();
+    const emailKeys = ['email_gmail_user', 'email_gmail_app_password', 'email_verification_enabled'];
+    const priorEmailSettings = await ep2.appSetting.findMany({ where: { key: { in: emailKeys } } });
+
     await ep2.appSetting.upsert({ where: { key: 'email_gmail_user' }, update: { value: 'invalid@gmail.com' }, create: { key: 'email_gmail_user', value: 'invalid@gmail.com' } });
     await ep2.appSetting.upsert({ where: { key: 'email_gmail_app_password' }, update: { value: 'wrongpassword1234' }, create: { key: 'email_gmail_app_password', value: 'wrongpassword1234' } });
     await ep2.appSetting.upsert({ where: { key: 'email_verification_enabled' }, update: { value: 'true' }, create: { key: 'email_verification_enabled', value: 'true' } });
@@ -1020,7 +1037,24 @@ async function runTests() {
     });
     const elapsedMs = Date.now() - t0;
     if (failOpenReg.data?.user?.id) createdUserIds.push(failOpenReg.data.user.id);
-    await ep2.appSetting.deleteMany({ where: { key: { in: ['email_gmail_user', 'email_gmail_app_password', 'email_verification_enabled'] } } });
+
+    // Test Pause preserves saved credentials & 1-click Resume re-enables cleanly
+    const pauseRes = await request('DELETE', '/api/admin/email-settings', null, { Cookie: adminCookie });
+    const resumeRes = await request('POST', '/api/admin/email-settings', { enableOnly: true }, { Cookie: adminCookie });
+    assert(
+      pauseRes.status === 200 &&
+      pauseRes.data.configured === true &&
+      pauseRes.data.verificationActive === false &&
+      resumeRes.status === 200 &&
+      resumeRes.data.verificationActive === true,
+      'Pausing email verification preserves saved credentials for 1-click Resume'
+    );
+
+    // Restore exact original email settings snapshot
+    await ep2.appSetting.deleteMany({ where: { key: { in: emailKeys } } });
+    for (const row of priorEmailSettings) {
+      await ep2.appSetting.create({ data: { key: row.key, value: row.value } });
+    }
     await ep2.$disconnect();
     assert(
       failOpenReg.status === 201 && failOpenReg.data.user?.isVerified === true && elapsedMs < 8000,
@@ -1506,6 +1540,13 @@ async function runTests() {
         await p.bookmark.deleteMany({ where: { userId: { in: createdUserIds } } });
         await p.resource.deleteMany({ where: { authorId: { in: createdUserIds } } });
         await p.user.deleteMany({ where: { id: { in: createdUserIds } } });
+      }
+      if (savedEmailSnapshot !== null) {
+        const eKeys = ['email_gmail_user', 'email_gmail_app_password', 'email_verification_enabled'];
+        await p.appSetting.deleteMany({ where: { key: { in: eKeys } } });
+        for (const row of savedEmailSnapshot) {
+          await p.appSetting.create({ data: { key: row.key, value: row.value } });
+        }
       }
       await p.$disconnect();
     } catch (e) {
