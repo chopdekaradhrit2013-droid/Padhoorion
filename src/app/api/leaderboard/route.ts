@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   computeStudentBadges,
-  PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST,
+  extractResourceBadgeStats,
 } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +31,9 @@ export async function GET(request: Request) {
           select: {
             id: true,
             subject: true,
+            grade: true,
+            category: true,
+            createdAt: true,
             downloadsCount: true,
             _count: { select: { likes: true } },
           },
@@ -47,32 +50,20 @@ export async function GET(request: Request) {
           select: {
             resources: true,
             comments: true,
+            bookmarks: true,
+            requestResponses: true,
           },
         },
       },
     });
 
     const ranked = users.map((u) => {
-      let downloadsCount = 0;
-      let likesCount = 0;
-      let postsWithTenPlusLikes = 0;
-      let mathUploads = 0;
-      let scienceUploads = 0;
-
-      u.resources.forEach((r) => {
-        const postLikes = r._count?.likes || 0;
-        downloadsCount += r.downloadsCount || 0;
-        likesCount += postLikes;
-        if (postLikes >= PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST) {
-          postsWithTenPlusLikes++;
-        }
-        if (r.subject === "Maths" || r.subject === "Mathematics") mathUploads++;
-        if (["Physics", "Chemistry", "Biology", "Science"].includes(r.subject)) scienceUploads++;
-      });
-
-      const uploadsCount = u.resources.length;
+      const resourceStats = extractResourceBadgeStats(u.resources);
+      const { uploadsCount, downloadsCount, likesCount } = resourceStats;
       const commentsCount = u._count.comments;
       const helpfulCount = (u.comments?.length || 0) + (u.requestResponses?.length || 0);
+      const bookmarksCount = u._count.bookmarks;
+      const requestRepliesCount = u._count.requestResponses;
 
       // Scoring formula: Upload = 25 pts, Helpful Solution = 15 pts, Download = 5 pts, Like = 10 pts, Comment = 3 pts
       const points =
@@ -83,14 +74,11 @@ export async function GET(request: Request) {
         commentsCount * 3;
 
       const badges = computeStudentBadges({
-        uploadsCount,
-        mathUploads,
-        scienceUploads,
-        downloadsCount,
-        likesCount,
-        postsWithTenPlusLikes,
+        ...resourceStats,
         commentsCount,
         helpfulCount,
+        bookmarksCount,
+        requestRepliesCount,
       });
 
       return {

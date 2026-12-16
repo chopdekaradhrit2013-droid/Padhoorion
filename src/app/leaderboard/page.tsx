@@ -18,46 +18,9 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { GRADES } from "@/lib/constants";
+import { BADGE_CATALOG } from "@/lib/badges";
 import { UserAvatar } from "@/components/UserAvatar";
 import { GradeTag } from "@/components/GradeTag";
-
-const ALL_BADGES_INFO = [
-  {
-    icon: "🌟",
-    title: "First Contributor",
-    desc: "Awarded after sharing your first study copy with peers.",
-  },
-  {
-    icon: "📐",
-    title: "Math Maestro",
-    desc: "Contributed 2+ Maths formula guides or solved questions.",
-  },
-  {
-    icon: "🔬",
-    title: "Science Scribe",
-    desc: "Authored 2+ Physics, Chemistry, or Biology summaries.",
-  },
-  {
-    icon: "🏅",
-    title: "Exam Lifesaver",
-    desc: "High-yield revision notes that helped peers with 5+ downloads.",
-  },
-  {
-    icon: "🎯",
-    title: "Peer Verified Topper",
-    desc: "Awarded to students with at least 10 study posts having 10+ likes each.",
-  },
-  {
-    icon: "💡",
-    title: "Helpful Classmate",
-    desc: "Actively answers questions and shares solutions in discussions.",
-  },
-  {
-    icon: "✅",
-    title: "Doubt Solver",
-    desc: "Awarded when 5+ other students find your comment or reply helpful.",
-  },
-];
 
 export default function LeaderboardPage() {
   const [selectedGrade, setSelectedGrade] = useState("all");
@@ -351,15 +314,20 @@ export default function LeaderboardPage() {
 
           {/* Badge Showcase Guide */}
           <div className="p-6 sm:p-8 bg-white dark:bg-stone-900 border border-slate-200 dark:border-stone-800 rounded-2xl shadow-xs space-y-4">
-            <div className="flex items-center gap-2">
-              <Award className="w-5 h-5 text-[#c96442]" />
-              <h2 className="font-extrabold text-base text-slate-900 dark:text-stone-100">
-                How to Earn Student Badges
-              </h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Award className="w-5 h-5 text-[#c96442]" />
+                <h2 className="font-extrabold text-base text-slate-900 dark:text-stone-100">
+                  How to Earn Student Badges
+                </h2>
+              </div>
+              <span className="text-xs font-bold text-[#c96442] px-2.5 py-0.5 rounded-full bg-[#fbeee8] border border-[#f5d0c2]">
+                {BADGE_CATALOG.length} Unlockable Badges
+              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-              {ALL_BADGES_INFO.map((badge) => (
+              {BADGE_CATALOG.map((badge) => (
                 <div
                   key={badge.title}
                   className="p-4 bg-slate-50 dark:bg-stone-800/50 border border-slate-100 dark:border-stone-800 rounded-xl space-y-1.5"

@@ -1284,6 +1284,116 @@ async function runTests() {
       'Owner admin reads, updates, and deletes his own private note cleanly'
     );
 
+    // 31. 10 New Interesting Badges Verification (Subject Mastery, Habits & Community)
+    console.log('\n31. Testing 10 New Student Badges Across Leaderboard & Profile...');
+    const ep6 = new E2EPrisma();
+    const badgeStamp = Date.now().toString().slice(-5);
+    const allRounderName = `Polymath_${badgeStamp}`;
+    const allRounder = await ep6.user.create({
+      data: {
+        username: allRounderName,
+        email: `${allRounderName.toLowerCase()}@gmail.com`,
+        passwordHash: 'dummyhash',
+        grade: '10th Grade',
+        role: 'STUDENT',
+        isVerified: true,
+      },
+    });
+    createdUserIds.push(allRounder.id);
+
+    // Night-owl timestamp: 17:30 UTC === 23:00 IST (11 PM IST)
+    const nightOwlTime = new Date('2026-12-15T17:30:00.000Z');
+    const uploadsSpec = [
+      { subject: 'Computers', grade: '10th Grade', category: 'Handwritten Notes', downloadsCount: 15, createdAt: nightOwlTime },
+      { subject: 'AI', grade: '10th Grade', category: 'Handwritten Notes', downloadsCount: 10 },
+      { subject: 'Hindi', grade: '9th Grade', category: 'Handwritten Notes', downloadsCount: 0 },
+      { subject: 'Literature', grade: '9th Grade', category: 'Notebook', downloadsCount: 0 },
+      { subject: 'History', grade: '8th Grade', category: 'Notebook', downloadsCount: 0 },
+      { subject: 'Economics', grade: '10th Grade', category: 'Worksheet', downloadsCount: 0 },
+    ];
+    const badgeResources = [];
+    for (let i = 0; i < uploadsSpec.length; i++) {
+      const spec = uploadsSpec[i];
+      const r = await ep6.resource.create({
+        data: {
+          title: `Badge Mastery ${spec.subject} ${i} (${badgeStamp})`,
+          description: 'Comprehensive study guide for badge verification',
+          grade: spec.grade,
+          category: spec.category,
+          subject: spec.subject,
+          chapter: 'Chapter 1',
+          topic: spec.subject,
+          fileUrl: 'data:application/pdf;base64,JVBERi0=',
+          fileName: `badge_${i}.pdf`,
+          fileType: 'application/pdf',
+          fileSize: 128,
+          authorGradeAtPublish: '10th Grade',
+          authorId: allRounder.id,
+          moderationStatus: 'APPROVED',
+          downloadsCount: spec.downloadsCount,
+          ...(spec.createdAt ? { createdAt: spec.createdAt } : {}),
+        },
+      });
+      createdResourceIds.push(r.id);
+      badgeResources.push(r);
+    }
+
+    // 5 bookmarks -> Archive Vault Keeper
+    for (let i = 0; i < 5; i++) {
+      await ep6.bookmark.create({ data: { userId: allRounder.id, resourceId: badgeResources[i].id } });
+    }
+
+    // 3 Doubt Hub replies -> Quest Responder
+    const dummyReq = await ep6.noteRequest.create({
+      data: {
+        title: `Need quick summary ${badgeStamp}`,
+        grade: '10th Grade',
+        subject: 'Physics',
+        authorId: allRounder.id,
+      },
+    });
+    for (let i = 0; i < 3; i++) {
+      await ep6.noteRequestResponse.create({
+        data: {
+          requestId: dummyReq.id,
+          authorId: allRounder.id,
+          content: `Helpful answer ${i}`,
+        },
+      });
+    }
+    await ep6.$disconnect();
+
+    const [lbNewRes, profNewRes] = await Promise.all([
+      request('GET', '/api/leaderboard'),
+      request('GET', `/api/users/profile?username=${encodeURIComponent(allRounderName)}`, null, { Cookie: adminCookie }),
+    ]);
+    const lbBadgeIds = new Set(
+      ((lbNewRes.data?.leaderboard || []).find((u) => u.id === allRounder.id)?.badges || []).map((b) => b.id)
+    );
+    const profBadgeIds = new Set(
+      (profNewRes.data?.user?.badges || []).map((b) => b.id)
+    );
+
+    const expectedNewBadges = [
+      'tech_wizard',
+      'language_virtuoso',
+      'humanities_ace',
+      'ink_pen_legend',
+      'polymath_explorer',
+      'senior_mentor',
+      'night_owl',
+      'viral_legend',
+      'quest_responder',
+      'archive_vault_keeper',
+    ];
+    const allUnlockedBoth = expectedNewBadges.every(
+      (id) => lbBadgeIds.has(id) && profBadgeIds.has(id)
+    );
+    assert(
+      allUnlockedBoth,
+      'All 10 new interesting badges unlock accurately on both /api/leaderboard and /api/users/profile'
+    );
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   computeStudentBadges,
-  PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST,
+  extractResourceBadgeStats,
 } from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +41,8 @@ export async function GET(request: Request) {
             resources: true,
             comments: true,
             likes: true,
+            bookmarks: true,
+            requestResponses: true,
           },
         },
         comments: {
@@ -96,26 +98,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    let downloadsCount = 0;
-    let likesCount = 0;
-    let postsWithTenPlusLikes = 0;
-    let mathUploads = 0;
-    let scienceUploads = 0;
-
-    user.resources.forEach((r) => {
-      const postLikes = r._count?.likes || 0;
-      downloadsCount += r.downloadsCount || 0;
-      likesCount += postLikes;
-      if (postLikes >= PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST) {
-        postsWithTenPlusLikes++;
-      }
-      if (r.subject === "Maths" || r.subject === "Mathematics") mathUploads++;
-      if (["Physics", "Chemistry", "Biology", "Science"].includes(r.subject)) scienceUploads++;
-    });
-
-    const uploadsCount = user.resources.length;
+    const resourceStats = extractResourceBadgeStats(user.resources);
+    const { uploadsCount, downloadsCount, likesCount } = resourceStats;
     const commentsCount = user._count.comments;
     const helpfulCount = (user.comments?.length || 0) + (user.requestResponses?.length || 0);
+    const bookmarksCount = user._count.bookmarks;
+    const requestRepliesCount = user._count.requestResponses;
+
     const points =
       uploadsCount * 25 +
       helpfulCount * 15 +
@@ -124,14 +113,11 @@ export async function GET(request: Request) {
       commentsCount * 3;
 
     const badges = computeStudentBadges({
-      uploadsCount,
-      mathUploads,
-      scienceUploads,
-      downloadsCount,
-      likesCount,
-      postsWithTenPlusLikes,
+      ...resourceStats,
       commentsCount,
       helpfulCount,
+      bookmarksCount,
+      requestRepliesCount,
     });
 
     return NextResponse.json({
