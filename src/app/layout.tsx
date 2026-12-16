@@ -6,6 +6,7 @@ import { Navbar } from "@/components/Navbar";
 import { Sidebar } from "@/components/Sidebar";
 import { MobileNav } from "@/components/MobileNav";
 import { PomodoroTimer } from "@/components/PomodoroTimer";
+import { FavouriteSubjectPrompt } from "@/components/FavouriteSubjectPrompt";
 
 export const metadata: Metadata = {
   title: "PadhoOrion | School Notes-Sharing & Student Community",
@@ -48,6 +49,7 @@ export default function RootLayout({
                 </main>
               </div>
               <PomodoroTimer />
+              <FavouriteSubjectPrompt />
               <MobileNav />
             </div>
           </AuthProvider>

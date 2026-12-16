@@ -75,6 +75,8 @@ export async function getSessionUser() {
         lastWarningReason: true,
         lastWarningAt: true,
         bio: true,
+        favouriteSubject: true,
+        favouriteSubjectPromptSeen: true,
         createdAt: true,
       },
     });

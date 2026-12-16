@@ -1394,6 +1394,83 @@ async function runTests() {
       'All 10 new interesting badges unlock accurately on both /api/leaderboard and /api/users/profile'
     );
 
+    // 32. Favourite Subject One-Time Prompt, Profile Display & Settings CRUD
+    console.log('\n32. Testing Favourite Subject One-Time Prompt & Settings CRUD...');
+    const favName = `FavSubj_${Date.now().toString().slice(-4)}`;
+    const favReg = await request('POST', '/api/auth/register', {
+      username: favName,
+      email: `${favName.toLowerCase()}@gmail.com`,
+      password: 'StudentPass@123',
+      confirmPassword: 'StudentPass@123',
+      grade: '9th Grade',
+    });
+    if (favReg.data?.user?.id) createdUserIds.push(favReg.data.user.id);
+    const favCookie = parseCookies(favReg);
+
+    const meInitialFav = await request('GET', '/api/auth/me', null, { Cookie: favCookie });
+    assert(
+      meInitialFav.status === 200 &&
+      meInitialFav.data.user?.favouriteSubject === null &&
+      meInitialFav.data.user?.favouriteSubjectPromptSeen === false,
+      'New user starts with favouriteSubject=null and favouriteSubjectPromptSeen=false (prompt triggers once)'
+    );
+
+    const invalidFavRes = await request(
+      'POST',
+      '/api/users/update-profile',
+      { favouriteSubject: 'RocketScience', favouriteSubjectPromptSeen: true },
+      { Cookie: favCookie }
+    );
+    assert(invalidFavRes.status === 400, 'Invalid favourite subject is rejected (400)');
+
+    const setFavRes = await request(
+      'POST',
+      '/api/users/update-profile',
+      { favouriteSubject: 'Physics', favouriteSubjectPromptSeen: true },
+      { Cookie: favCookie }
+    );
+    const profAfterSet = await request(
+      'GET',
+      `/api/users/profile?username=${encodeURIComponent(favName)}`,
+      null,
+      { Cookie: favCookie }
+    );
+    assert(
+      setFavRes.status === 200 &&
+      setFavRes.data.user?.favouriteSubject === 'Physics' &&
+      setFavRes.data.user?.favouriteSubjectPromptSeen === true &&
+      profAfterSet.data.user?.favouriteSubject === 'Physics',
+      'Saving favourite subject persists across auth session & public profile and marks prompt seen'
+    );
+
+    const changeFavRes = await request(
+      'POST',
+      '/api/users/update-profile',
+      { favouriteSubject: 'Maths' },
+      { Cookie: favCookie }
+    );
+    const removeFavRes = await request(
+      'POST',
+      '/api/users/update-profile',
+      { favouriteSubject: null },
+      { Cookie: favCookie }
+    );
+    const profAfterRemove = await request(
+      'GET',
+      `/api/users/profile?username=${encodeURIComponent(favName)}`,
+      null,
+      { Cookie: favCookie }
+    );
+    assert(
+      changeFavRes.status === 200 &&
+      changeFavRes.data.user?.favouriteSubject === 'Maths' &&
+      removeFavRes.status === 200 &&
+      removeFavRes.data.user?.favouriteSubject === null &&
+      removeFavRes.data.user?.favouriteSubjectPromptSeen === true &&
+      profAfterRemove.data.user?.favouriteSubject === null,
+      'Student can change and remove favourite subject in settings without resetting prompt seen state'
+    );
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

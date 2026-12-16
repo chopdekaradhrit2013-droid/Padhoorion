@@ -26,8 +26,10 @@ model User {
   warningCount        Int            @default(0)
   lastWarningReason   String?
   lastWarningAt       DateTime?
-  bio                 String?
-  lastActiveAt        DateTime?
+  bio                        String?
+  favouriteSubject           String?
+  favouriteSubjectPromptSeen Boolean        @default(false)
+  lastActiveAt               DateTime?
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 

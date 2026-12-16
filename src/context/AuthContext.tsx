@@ -11,6 +11,8 @@ export interface User {
   role: string;
   avatarUrl?: string | null;
   bio?: string | null;
+  favouriteSubject?: string | null;
+  favouriteSubjectPromptSeen?: boolean;
   isVerified: boolean;
   isBanned?: boolean;
   unreadNotificationsCount?: number;

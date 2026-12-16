@@ -34,6 +34,7 @@ export async function GET(request: Request) {
         role: true,
         avatarUrl: true,
         bio: true,
+        favouriteSubject: true,
         createdAt: true,
         isVerified: true,
         _count: {

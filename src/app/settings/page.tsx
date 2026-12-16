@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { GRADES, GradeType } from "@/lib/constants";
+import { GRADES, GradeType, getSubjectsForGrade, SUBJECTS } from "@/lib/constants";
 import { GradeTag } from "@/components/GradeTag";
 import { AvatarPicker } from "@/components/AvatarPicker";
 
@@ -23,6 +23,7 @@ export default function SettingsPage() {
   const [selectedGrade, setSelectedGrade] = useState<GradeType>("7th Grade");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [favouriteSubject, setFavouriteSubject] = useState<string>("");
 
   const [gradeLoading, setGradeLoading] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -35,6 +36,7 @@ export default function SettingsPage() {
       setSelectedGrade(user.grade as GradeType);
       setBio(user.bio || "");
       setAvatarUrl(user.avatarUrl || "");
+      setFavouriteSubject(user.favouriteSubject || "");
     }
   }, [user]);
 
@@ -89,7 +91,11 @@ export default function SettingsPage() {
     }
   };
 
-  const saveProfileRequest = async (payload: { bio: string; avatarUrl: string }) => {
+  const saveProfileRequest = async (payload: {
+    bio?: string;
+    avatarUrl?: string;
+    favouriteSubject?: string | null;
+  }) => {
     const attempt = () =>
       fetch("/api/users/update-profile", {
         method: "POST",
@@ -114,7 +120,11 @@ export default function SettingsPage() {
     setError(null);
 
     try {
-      const res = await saveProfileRequest({ bio, avatarUrl });
+      const res = await saveProfileRequest({
+        bio,
+        avatarUrl,
+        favouriteSubject: favouriteSubject || null,
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Failed to update profile.");
@@ -139,7 +149,11 @@ export default function SettingsPage() {
     setProfileMessage(null);
     setError(null);
     try {
-      const res = await saveProfileRequest({ bio, avatarUrl: nextAvatarDataUrl });
+      const res = await saveProfileRequest({
+        bio,
+        avatarUrl: nextAvatarDataUrl,
+        favouriteSubject: favouriteSubject || null,
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Failed to update profile picture.");
@@ -152,6 +166,26 @@ export default function SettingsPage() {
           ? "Could not reach the server to save your picture. Please check your connection and try again."
           : err?.message;
       setError(msg || "Failed to update profile picture.");
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const handleRemoveFavouriteSubject = async () => {
+    setFavouriteSubject("");
+    setProfileLoading(true);
+    setProfileMessage(null);
+    setError(null);
+    try {
+      const res = await saveProfileRequest({ favouriteSubject: null });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to remove favourite subject.");
+      }
+      setProfileMessage("Favourite subject removed from your profile.");
+      await refreshUser();
+    } catch (err: any) {
+      setError(err?.message || "Failed to remove favourite subject.");
     } finally {
       setProfileLoading(false);
     }
@@ -269,6 +303,56 @@ export default function SettingsPage() {
               placeholder="Tell other students what subjects you like and what notes you specialize in..."
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 focus:bg-white"
             />
+          </div>
+
+          <div id="favourite-subject" className="pt-1 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Favourite School Subject (Shown on Profile)
+              </label>
+              {favouriteSubject && (
+                <button
+                  type="button"
+                  disabled={profileLoading}
+                  onClick={handleRemoveFavouriteSubject}
+                  className="text-xs font-bold text-rose-600 hover:underline disabled:opacity-50"
+                >
+                  Remove Favourite Subject
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {Array.from(
+                new Set([
+                  ...getSubjectsForGrade(user.grade),
+                  ...(favouriteSubject && SUBJECTS.includes(favouriteSubject as any)
+                    ? [favouriteSubject]
+                    : []),
+                ])
+              ).map((subject) => {
+                const isSelected = favouriteSubject === subject;
+                return (
+                  <button
+                    key={subject}
+                    type="button"
+                    onClick={() => setFavouriteSubject(isSelected ? "" : subject)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                      isSelected
+                        ? "bg-[#c96442] text-white border-[#c96442] shadow-xs"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#c96442]/60 hover:bg-[#fbeee8]"
+                    }`}
+                  >
+                    {subject}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {favouriteSubject
+                ? `Selected: ${favouriteSubject} — click Save Profile Details below to apply changes, or Remove to clear.`
+                : "No favourite subject selected. Click any subject above to add it to your profile."}
+            </p>
           </div>
 
           <div>

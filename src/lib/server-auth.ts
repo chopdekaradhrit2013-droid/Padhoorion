@@ -28,6 +28,8 @@ export async function getAuthUserFromRequest() {
         lastWarningReason: true,
         lastWarningAt: true,
         bio: true,
+        favouriteSubject: true,
+        favouriteSubjectPromptSeen: true,
       },
     });
 

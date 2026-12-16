@@ -6,6 +6,7 @@ import {
   isValidStoredAvatarValue,
   MAX_AVATAR_RAW_BYTES,
 } from "@/lib/avatar-upload";
+import { SUBJECTS, SubjectType } from "@/lib/constants";
 
 export async function POST(request: Request) {
   try {
@@ -17,6 +18,8 @@ export async function POST(request: Request) {
     const contentType = request.headers.get("content-type") || "";
     let nextBio = user.bio;
     let nextAvatarUrl: string | null = user.avatarUrl;
+    let nextFavouriteSubject: string | null = user.favouriteSubject ?? null;
+    let nextPromptSeen: boolean = Boolean(user.favouriteSubjectPromptSeen);
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
@@ -60,6 +63,32 @@ export async function POST(request: Request) {
       if (typeof body.bio === "string") {
         nextBio = body.bio.trim();
       }
+      if (body.favouriteSubject !== undefined) {
+        if (body.favouriteSubject === null || (typeof body.favouriteSubject === "string" && !body.favouriteSubject.trim())) {
+          nextFavouriteSubject = null;
+        } else if (typeof body.favouriteSubject === "string") {
+          const cleanSubj = body.favouriteSubject.trim();
+          const matchedSubject = SUBJECTS.find(
+            (s) => s.toLowerCase() === cleanSubj.toLowerCase()
+          );
+          if (!matchedSubject) {
+            return NextResponse.json(
+              { error: "Please select a valid school subject." },
+              { status: 400 }
+            );
+          }
+          nextFavouriteSubject = matchedSubject;
+        } else {
+          return NextResponse.json(
+            { error: "Invalid favourite subject format." },
+            { status: 400 }
+          );
+        }
+        nextPromptSeen = true;
+      }
+      if (typeof body.favouriteSubjectPromptSeen === "boolean") {
+        nextPromptSeen = body.favouriteSubjectPromptSeen;
+      }
       if (typeof body.avatarUrl === "string") {
         const cleanAvatar = body.avatarUrl.trim();
         if (!isValidStoredAvatarValue(cleanAvatar)) {
@@ -77,6 +106,8 @@ export async function POST(request: Request) {
       data: {
         bio: nextBio,
         avatarUrl: nextAvatarUrl,
+        favouriteSubject: nextFavouriteSubject,
+        favouriteSubjectPromptSeen: nextPromptSeen,
       },
       select: {
         id: true,
@@ -86,6 +117,8 @@ export async function POST(request: Request) {
         role: true,
         avatarUrl: true,
         bio: true,
+        favouriteSubject: true,
+        favouriteSubjectPromptSeen: true,
         isVerified: true,
       },
     });

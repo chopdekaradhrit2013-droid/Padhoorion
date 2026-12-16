@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Settings,
   GraduationCap,
+  Heart,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -101,6 +102,34 @@ export default function UserProfilePage() {
             <p className="text-sm text-slate-600 font-sans max-w-2xl leading-relaxed">
               {profileUser.bio || "Active student contributor on PadhoOrion school knowledge sharing community."}
             </p>
+
+            {/* Favourite Subject Pill */}
+            {(profileUser.favouriteSubject || isOwnProfile) && (
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-0.5">
+                {profileUser.favouriteSubject ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#fbeee8] text-[#c96442] border border-[#f0c8ba]">
+                    <Heart className="w-3.5 h-3.5 fill-current" />
+                    <span>Favourite Subject: {profileUser.favouriteSubject}</span>
+                    {isOwnProfile && (
+                      <Link
+                        href="/settings#favourite-subject"
+                        className="ml-1 underline decoration-[#c96442]/60 hover:text-slate-900 font-semibold"
+                      >
+                        Change
+                      </Link>
+                    )}
+                  </span>
+                ) : isOwnProfile ? (
+                  <Link
+                    href="/settings#favourite-subject"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition"
+                  >
+                    <Heart className="w-3.5 h-3.5 text-[#c96442]" />
+                    <span>+ Add Favourite Subject</span>
+                  </Link>
+                ) : null}
+              </div>
+            )}
 
             {/* Student Badges Strip */}
             {profileUser.badges && profileUser.badges.length > 0 && (
