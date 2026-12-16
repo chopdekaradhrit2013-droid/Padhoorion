@@ -1181,6 +1181,109 @@ async function runTests() {
       'User with 10 approved posts having 10+ likes each unlocks Peer Verified Topper on leaderboard & profile'
     );
 
+    // 30. Admin Private Notes (Strictly Restricted to Own Admin Account)
+    console.log('\n30. Testing Admin Private Notes (Strict Self-Only Isolation)...');
+    const unauthNotes = await request('GET', '/api/admin/notes');
+    assert(unauthNotes.status === 401, 'Unauthenticated access to /api/admin/notes is blocked (401)');
+
+    const studentNotesTestName = `NotesBlock_${Date.now().toString().slice(-4)}`;
+    const studentNotesReg = await request('POST', '/api/auth/register', {
+      username: studentNotesTestName,
+      email: `${studentNotesTestName.toLowerCase()}@gmail.com`,
+      password: 'StudentPass@123',
+      confirmPassword: 'StudentPass@123',
+      grade: '8th Grade',
+    });
+    if (studentNotesReg.data?.user?.id) createdUserIds.push(studentNotesReg.data.user.id);
+    const nonAdminCookie = parseCookies(studentNotesReg);
+
+    const studentNotesGet = await request('GET', '/api/admin/notes', null, { Cookie: nonAdminCookie });
+    const studentNotesPost = await request(
+      'POST',
+      '/api/admin/notes',
+      { title: 'Hack', content: 'Should fail' },
+      { Cookie: nonAdminCookie }
+    );
+    assert(
+      studentNotesGet.status === 403 && studentNotesPost.status === 403,
+      'Students are blocked (403) from reading or creating private admin notes'
+    );
+
+    const createNoteRes = await request(
+      'POST',
+      '/api/admin/notes',
+      {
+        title: 'Gmail App Password Backup',
+        content: 'abcd efgh ijkl mnop',
+        isSensitive: true,
+      },
+      { Cookie: adminCookie }
+    );
+    const createdNoteId = createNoteRes.data?.note?.id;
+    assert(
+      createNoteRes.status === 201 && createdNoteId && createNoteRes.data.note.isSensitive === true,
+      'Admin creates a masked private note successfully (201)'
+    );
+
+    // Second separate admin must NOT be able to view, edit, or delete Adhrit's private note
+    const otherAdminName = `OtherAdmin_${Date.now().toString().slice(-4)}`;
+    const otherAdminReg = await request('POST', '/api/auth/register', {
+      username: otherAdminName,
+      email: `${otherAdminName.toLowerCase()}@gmail.com`,
+      password: 'AdminPass@123',
+      confirmPassword: 'AdminPass@123',
+      grade: '10th Grade',
+    });
+    const otherAdminId = otherAdminReg.data?.user?.id;
+    if (otherAdminId) createdUserIds.push(otherAdminId);
+    const ep5 = new E2EPrisma();
+    await ep5.user.update({ where: { id: otherAdminId }, data: { role: 'ADMIN' } });
+    await ep5.$disconnect();
+    const otherAdminLogin = await request('POST', '/api/auth/login', {
+      identifier: otherAdminName,
+      password: 'AdminPass@123',
+    });
+    const otherAdminCookie = parseCookies(otherAdminLogin);
+
+    const otherAdminList = await request('GET', '/api/admin/notes', null, { Cookie: otherAdminCookie });
+    const otherAdminPatch = await request(
+      'PATCH',
+      '/api/admin/notes',
+      { id: createdNoteId, title: 'Hijack', content: 'Hijacked' },
+      { Cookie: otherAdminCookie }
+    );
+    const otherAdminDel = await request('DELETE', `/api/admin/notes?id=${createdNoteId}`, null, {
+      Cookie: otherAdminCookie,
+    });
+    assert(
+      otherAdminList.status === 200 &&
+      !(otherAdminList.data.notes || []).some((n) => n.id === createdNoteId) &&
+      otherAdminPatch.status === 403 &&
+      otherAdminDel.status === 403,
+      'Another admin account cannot read, edit (403), or delete (403) a private note belonging to someone else'
+    );
+
+    // Owner admin can read, update, and delete his own note
+    const ownerList = await request('GET', '/api/admin/notes', null, { Cookie: adminCookie });
+    const ownerPatch = await request(
+      'PATCH',
+      '/api/admin/notes',
+      { id: createdNoteId, title: 'Gmail App Password Backup (Updated)', content: 'zyxw vuts rqpo nmlk' },
+      { Cookie: adminCookie }
+    );
+    const ownerDelete = await request('DELETE', `/api/admin/notes?id=${createdNoteId}`, null, {
+      Cookie: adminCookie,
+    });
+    const afterDeleteList = await request('GET', '/api/admin/notes', null, { Cookie: adminCookie });
+    assert(
+      (ownerList.data.notes || []).some((n) => n.id === createdNoteId && n.content === 'abcd efgh ijkl mnop') &&
+      ownerPatch.status === 200 &&
+      ownerPatch.data.note.content === 'zyxw vuts rqpo nmlk' &&
+      ownerDelete.status === 200 &&
+      !(afterDeleteList.data.notes || []).some((n) => n.id === createdNoteId),
+      'Owner admin reads, updates, and deletes his own private note cleanly'
+    );
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

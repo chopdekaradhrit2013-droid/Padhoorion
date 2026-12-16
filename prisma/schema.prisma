@@ -46,6 +46,7 @@ model User {
   revisionTasks       RevisionTask[]
   commentHelpfulVotes CommentHelpfulVote[]
   replyHelpfulVotes   RequestReplyHelpfulVote[]
+  adminNotes          AdminNote[]
 }
 
 model Resource {
@@ -267,6 +268,18 @@ model AppSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+model AdminNote {
+  id          String   @id @default(uuid())
+  adminId     String
+  title       String
+  content     String
+  isSensitive Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  admin       User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
 }
 
 

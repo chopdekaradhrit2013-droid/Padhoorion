@@ -24,6 +24,10 @@ import {
   Lock,
   Shield,
   Filter,
+  StickyNote,
+  Eye,
+  EyeOff,
+  Pencil,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { ANNOUNCEMENT_DURATIONS } from "@/lib/constants";
@@ -35,8 +39,24 @@ export default function AdminDashboardPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
 
-  const [activeTab, setActiveTab] = useState<"overview" | "ai-reviews" | "active-users" | "all-users" | "posts" | "reports" | "announcements" | "email">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "ai-reviews" | "active-users" | "all-users" | "posts" | "reports" | "announcements" | "email" | "notes">("overview");
   const [stats, setStats] = useState<any>(null);
+
+  // Private Admin Notes state (only visible to the logged-in admin himself)
+  const [adminNotes, setAdminNotes] = useState<any[]>([]);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [noteTitleInput, setNoteTitleInput] = useState("");
+  const [noteContentInput, setNoteContentInput] = useState("");
+  const [noteSensitiveInput, setNoteSensitiveInput] = useState(true);
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
+  const [editNoteTitle, setEditNoteTitle] = useState("");
+  const [editNoteContent, setEditNoteContent] = useState("");
+  const [editNoteSensitive, setEditNoteSensitive] = useState(true);
+  const [revealedNoteIds, setRevealedNoteIds] = useState<Record<string, boolean>>({});
+  const [copiedNoteId, setCopiedNoteId] = useState<string | null>(null);
+  const [noteStatusMsg, setNoteStatusMsg] = useState<string | null>(null);
+  const [noteErrorMsg, setNoteErrorMsg] = useState<string | null>(null);
 
   // AI Pending Reviews queue state
   const [pendingReviews, setPendingReviews] = useState<any[]>([]);
@@ -426,8 +446,112 @@ export default function AdminDashboardPage() {
       if (activeTab === "reports") fetchReports();
       if (activeTab === "announcements") fetchAnnouncements();
       if (activeTab === "email") fetchEmailSettings();
+      if (activeTab === "notes") fetchAdminNotes();
     }
   }, [user, activeTab, allUserFilter]);
+
+  const fetchAdminNotes = async () => {
+    setNotesLoading(true);
+    setNoteErrorMsg(null);
+    try {
+      const res = await fetch("/api/admin/notes");
+      const data = await res.json();
+      if (res.ok) {
+        setAdminNotes(data.notes || []);
+      } else {
+        setNoteErrorMsg(data.error || "Failed to load private notes.");
+      }
+    } catch {
+      setNoteErrorMsg("Network error while loading private notes.");
+    } finally {
+      setNotesLoading(false);
+    }
+  };
+
+  const handleCreateAdminNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNoteSaving(true);
+    setNoteStatusMsg(null);
+    setNoteErrorMsg(null);
+    try {
+      const res = await fetch("/api/admin/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: noteTitleInput,
+          content: noteContentInput,
+          isSensitive: noteSensitiveInput,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save note.");
+      setNoteTitleInput("");
+      setNoteContentInput("");
+      setNoteStatusMsg("Private note saved securely.");
+      await fetchAdminNotes();
+      setTimeout(() => setNoteStatusMsg(null), 4000);
+    } catch (err: any) {
+      setNoteErrorMsg(err.message || "Error saving note.");
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const handleUpdateAdminNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingNoteId) return;
+    setNoteSaving(true);
+    setNoteStatusMsg(null);
+    setNoteErrorMsg(null);
+    try {
+      const res = await fetch("/api/admin/notes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingNoteId,
+          title: editNoteTitle,
+          content: editNoteContent,
+          isSensitive: editNoteSensitive,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update note.");
+      setEditingNoteId(null);
+      setNoteStatusMsg("Private note updated.");
+      await fetchAdminNotes();
+      setTimeout(() => setNoteStatusMsg(null), 4000);
+    } catch (err: any) {
+      setNoteErrorMsg(err.message || "Error updating note.");
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const handleDeleteAdminNote = async (id: string) => {
+    if (!confirm("Delete this private note? This cannot be undone.")) return;
+    setNoteErrorMsg(null);
+    try {
+      const res = await fetch(`/api/admin/notes?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete note.");
+      if (editingNoteId === id) setEditingNoteId(null);
+      setNoteStatusMsg("Private note deleted.");
+      await fetchAdminNotes();
+      setTimeout(() => setNoteStatusMsg(null), 3500);
+    } catch (err: any) {
+      setNoteErrorMsg(err.message || "Error deleting note.");
+    }
+  };
+
+  const handleCopyAdminNote = async (note: any) => {
+    try {
+      await navigator.clipboard.writeText(note.content || "");
+      setCopiedNoteId(note.id);
+      setTimeout(() => setCopiedNoteId((prev) => (prev === note.id ? null : prev)), 2500);
+    } catch {
+      alert("Clipboard copy failed. You can reveal the note and copy manually.");
+    }
+  };
 
   // Keep live online count & Active Users list refreshed every 20 seconds
   useEffect(() => {
@@ -940,6 +1064,24 @@ export default function AdminDashboardPage() {
             }`}
           >
             Gmail Inbox Setup {gmailConfigured ? "✓" : "⚙️"}
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("notes");
+              fetchAdminNotes();
+            }}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+              activeTab === "notes"
+                ? "bg-[#c96442] text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+            }`}
+          >
+            <StickyNote className="w-3.5 h-3.5" />
+            <span>Private Notes</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 font-black">
+              Only You
+            </span>
           </button>
         </div>
       </div>
@@ -2199,9 +2341,22 @@ export default function AdminDashboardPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
-                  Google 16-Character App Password *
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-bold uppercase text-slate-500">
+                    Google 16-Character App Password *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("notes");
+                      fetchAdminNotes();
+                    }}
+                    className="text-[11px] font-bold text-[#c96442] hover:underline flex items-center gap-1"
+                  >
+                    <StickyNote className="w-3 h-3" />
+                    <span>Open Private Notes</span>
+                  </button>
+                </div>
                 <input
                   type="password"
                   required
@@ -2300,6 +2455,259 @@ export default function AdminDashboardPage() {
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: PRIVATE ADMIN NOTES (ONLY VISIBLE TO HIMSELF) */}
+      {activeTab === "notes" && (
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xl p-6 sm:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="font-extrabold text-xl text-slate-900 tracking-tight flex flex-wrap items-center gap-2">
+                <Lock className="w-5 h-5 text-[#c96442]" />
+                <span>Private Admin Notes ({adminNotes.length})</span>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                  Visible Only To {user.username}
+                </span>
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Store your backup Google App Password, recovery reminders, or private admin notes here. Only your own logged-in admin account can view, copy, edit, or delete these notes.
+              </p>
+            </div>
+          </div>
+
+          {noteStatusMsg && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2 font-medium">
+              <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
+              <span>{noteStatusMsg}</span>
+            </div>
+          )}
+
+          {noteErrorMsg && (
+            <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center gap-2 font-medium">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{noteErrorMsg}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+            {/* Create Note Form */}
+            <form onSubmit={handleCreateAdminNote} className="lg:col-span-2 p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-4 h-fit">
+              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#c96442]" />
+                <span>New Private Note</span>
+              </h3>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Note Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={noteTitleInput}
+                  onChange={(e) => setNoteTitleInput(e.target.value)}
+                  placeholder="e.g., Gmail App Password Backup"
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#c96442]/30"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Secret / Note Content *
+                </label>
+                <textarea
+                  rows={5}
+                  required
+                  value={noteContentInput}
+                  onChange={(e) => setNoteContentInput(e.target.value)}
+                  placeholder="Paste your 16-character Gmail App Password or write private admin notes..."
+                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#c96442]/30 resize-y"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={noteSensitiveInput}
+                  onChange={(e) => setNoteSensitiveInput(e.target.checked)}
+                  className="rounded border-slate-300 text-[#c96442] focus:ring-[#c96442]"
+                />
+                <span>Hide text with dots until I click Show (recommended for passwords)</span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={noteSaving || !noteTitleInput.trim() || !noteContentInput.trim()}
+                className="w-full py-2.5 px-4 bg-[#c96442] hover:bg-[#b05536] text-white font-bold text-xs rounded-xl shadow-xs transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>{noteSaving ? "Saving..." : "Save Private Note"}</span>
+              </button>
+            </form>
+
+            {/* Saved Private Notes List */}
+            <div className="lg:col-span-3 space-y-3">
+              {notesLoading && adminNotes.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-2xl">
+                  Loading your private notes...
+                </div>
+              ) : adminNotes.length === 0 ? (
+                <div className="p-10 text-center border-2 border-dashed border-slate-200 rounded-2xl space-y-2">
+                  <StickyNote className="w-8 h-8 text-slate-400 mx-auto" />
+                  <div className="font-bold text-sm text-slate-900">No private notes saved yet</div>
+                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    Add your Gmail App Password or recovery notes on the left so you can copy-paste them anytime if email verification is ever paused.
+                  </p>
+                </div>
+              ) : (
+                adminNotes.map((note) => {
+                  const isRevealed = !note.isSensitive || Boolean(revealedNoteIds[note.id]);
+                  const isEditing = editingNoteId === note.id;
+
+                  return (
+                    <div
+                      key={note.id}
+                      className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3"
+                    >
+                      {isEditing ? (
+                        <form onSubmit={handleUpdateAdminNote} className="space-y-3">
+                          <input
+                            type="text"
+                            required
+                            value={editNoteTitle}
+                            onChange={(e) => setEditNoteTitle(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-900"
+                          />
+                          <textarea
+                            rows={4}
+                            required
+                            value={editNoteContent}
+                            onChange={(e) => setEditNoteContent(e.target.value)}
+                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900"
+                          />
+                          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={editNoteSensitive}
+                              onChange={(e) => setEditNoteSensitive(e.target.checked)}
+                            />
+                            <span>Hide text until I click Show</span>
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="submit"
+                              disabled={noteSaving}
+                              className="px-3.5 py-1.5 bg-[#c96442] hover:bg-[#b05536] text-white text-xs font-bold rounded-lg"
+                            >
+                              {noteSaving ? "Saving..." : "Save Changes"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingNoteId(null)}
+                              className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-lg"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <>
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <h4 className="font-extrabold text-sm text-slate-900">{note.title}</h4>
+                                {note.isSensitive && (
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                                    Masked Secret
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                Updated {formatTimeAgo(note.updatedAt)}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {note.isSensitive && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setRevealedNoteIds((prev) => ({
+                                      ...prev,
+                                      [note.id]: !prev[note.id],
+                                    }))
+                                  }
+                                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 flex items-center gap-1"
+                                >
+                                  {isRevealed ? (
+                                    <>
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                      <span>Hide</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Eye className="w-3.5 h-3.5" />
+                                      <span>Show</span>
+                                    </>
+                                  )}
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleCopyAdminNote(note)}
+                                className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold flex items-center gap-1"
+                              >
+                                {copiedNoteId === note.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>Copied!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>Copy</span>
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingNoteId(note.id);
+                                  setEditNoteTitle(note.title);
+                                  setEditNoteContent(note.content);
+                                  setEditNoteSensitive(Boolean(note.isSensitive));
+                                }}
+                                className="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600"
+                                title="Edit note"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAdminNote(note.id)}
+                                className="p-1.5 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-600"
+                                title="Delete note"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="p-3 bg-white border border-slate-200 rounded-xl font-mono text-xs text-slate-800 whitespace-pre-wrap break-all">
+                            {isRevealed ? note.content : "••••••••••••••••••••••••••••••••"}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
