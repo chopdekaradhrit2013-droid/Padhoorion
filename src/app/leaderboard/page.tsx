@@ -43,7 +43,7 @@ const ALL_BADGES_INFO = [
   {
     icon: "🎯",
     title: "Peer Verified Topper",
-    desc: "Earned multiple student upvotes & community endorsements.",
+    desc: "Awarded to students with at least 10 study posts having 10+ likes each.",
   },
   {
     icon: "💡",

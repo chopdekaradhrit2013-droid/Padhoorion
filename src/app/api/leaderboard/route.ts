@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { computeStudentBadges } from "@/lib/badges";
+import {
+  computeStudentBadges,
+  PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST,
+} from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
 
@@ -52,12 +55,17 @@ export async function GET(request: Request) {
     const ranked = users.map((u) => {
       let downloadsCount = 0;
       let likesCount = 0;
+      let postsWithTenPlusLikes = 0;
       let mathUploads = 0;
       let scienceUploads = 0;
 
       u.resources.forEach((r) => {
+        const postLikes = r._count?.likes || 0;
         downloadsCount += r.downloadsCount || 0;
-        likesCount += r._count?.likes || 0;
+        likesCount += postLikes;
+        if (postLikes >= PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST) {
+          postsWithTenPlusLikes++;
+        }
         if (r.subject === "Maths" || r.subject === "Mathematics") mathUploads++;
         if (["Physics", "Chemistry", "Biology", "Science"].includes(r.subject)) scienceUploads++;
       });
@@ -80,6 +88,7 @@ export async function GET(request: Request) {
         scienceUploads,
         downloadsCount,
         likesCount,
+        postsWithTenPlusLikes,
         commentsCount,
         helpfulCount,
       });

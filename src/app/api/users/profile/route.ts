@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { computeStudentBadges } from "@/lib/badges";
+import {
+  computeStudentBadges,
+  PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST,
+} from "@/lib/badges";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +54,6 @@ export async function GET(request: Request) {
         resources: {
           where: { moderationStatus: "APPROVED" },
           orderBy: { createdAt: "desc" },
-          take: 20,
           select: {
             id: true,
             title: true,
@@ -96,17 +98,22 @@ export async function GET(request: Request) {
 
     let downloadsCount = 0;
     let likesCount = 0;
+    let postsWithTenPlusLikes = 0;
     let mathUploads = 0;
     let scienceUploads = 0;
 
     user.resources.forEach((r) => {
+      const postLikes = r._count?.likes || 0;
       downloadsCount += r.downloadsCount || 0;
-      likesCount += r._count?.likes || 0;
+      likesCount += postLikes;
+      if (postLikes >= PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST) {
+        postsWithTenPlusLikes++;
+      }
       if (r.subject === "Maths" || r.subject === "Mathematics") mathUploads++;
       if (["Physics", "Chemistry", "Biology", "Science"].includes(r.subject)) scienceUploads++;
     });
 
-    const uploadsCount = user._count.resources;
+    const uploadsCount = user.resources.length;
     const commentsCount = user._count.comments;
     const helpfulCount = (user.comments?.length || 0) + (user.requestResponses?.length || 0);
     const points =
@@ -122,6 +129,7 @@ export async function GET(request: Request) {
       scienceUploads,
       downloadsCount,
       likesCount,
+      postsWithTenPlusLikes,
       commentsCount,
       helpfulCount,
     });
@@ -129,6 +137,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       user: {
         ...user,
+        resources: user.resources.slice(0, 20),
         points,
         downloadsCount,
         likesCount,

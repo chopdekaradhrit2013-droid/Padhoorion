@@ -1076,6 +1076,111 @@ async function runTests() {
       'Stale user (>3m idle) is excluded from live Active Users while retained in Not Banned directory'
     );
 
+    // 29. Peer Verified Topper Badge Threshold (at least 10 posts with 10+ likes each)
+    console.log('\n29. Testing Peer Verified Topper Badge Threshold (10+ posts with 10+ likes each)...');
+    const ep4 = new E2EPrisma();
+    const stamp = Date.now().toString().slice(-5);
+    const topperName = `TopperCandidate_${stamp}`;
+    const topperAuthor = await ep4.user.create({
+      data: {
+        username: topperName,
+        email: `${topperName.toLowerCase()}@gmail.com`,
+        passwordHash: 'dummyhash',
+        grade: '10th Grade',
+        role: 'STUDENT',
+        isVerified: true,
+      },
+    });
+    createdUserIds.push(topperAuthor.id);
+
+    const likers = [];
+    for (let i = 0; i < 10; i++) {
+      const l = await ep4.user.create({
+        data: {
+          username: `PeerLiker_${stamp}_${i}`,
+          email: `peerliker_${stamp}_${i}@gmail.com`,
+          passwordHash: 'dummyhash',
+          grade: '10th Grade',
+          role: 'STUDENT',
+          isVerified: true,
+        },
+      });
+      createdUserIds.push(l.id);
+      likers.push(l);
+    }
+
+    const createTestPost = async (idx) => {
+      const r = await ep4.resource.create({
+        data: {
+          title: `Topper Test Sheet ${idx} (${stamp})`,
+          description: 'Physics derivations and formulas for board revision',
+          grade: '10th Grade',
+          category: 'Formula Sheets',
+          subject: 'Physics',
+          chapter: 'Chapter 1',
+          topic: 'Optics',
+          fileUrl: 'data:application/pdf;base64,JVBERi0=',
+          fileName: `sheet_${idx}.pdf`,
+          fileType: 'application/pdf',
+          fileSize: 128,
+          authorGradeAtPublish: '10th Grade',
+          authorId: topperAuthor.id,
+          moderationStatus: 'APPROVED',
+        },
+      });
+      createdResourceIds.push(r.id);
+      return r;
+    };
+
+    const hasTopperBadge = async () => {
+      const [lbRes, profRes] = await Promise.all([
+        request('GET', '/api/leaderboard'),
+        request('GET', `/api/users/profile?username=${encodeURIComponent(topperName)}`, null, { Cookie: adminCookie }),
+      ]);
+      const lbEntry = (lbRes.data?.leaderboard || []).find((u) => u.id === topperAuthor.id);
+      const lbHas = Boolean(lbEntry?.badges?.some((b) => b.id === 'peer_verified_topper'));
+      const profHas = Boolean(profRes.data?.user?.badges?.some((b) => b.id === 'peer_verified_topper'));
+      return { lbStatus: lbRes.status, profStatus: profRes.status, lbHas, profHas };
+    };
+
+    // Case A: 1 post liked once -> NO badge
+    const post0 = await createTestPost(0);
+    await ep4.like.create({ data: { userId: likers[0].id, resourceId: post0.id } });
+    const afterOneLike = await hasTopperBadge();
+    assert(
+      afterOneLike.lbStatus === 200 && afterOneLike.profStatus === 200 && !afterOneLike.lbHas && !afterOneLike.profHas,
+      'User with 1 post liked once does NOT receive Peer Verified Topper'
+    );
+
+    // Case B: Bring post 0 to 10 likes, and create posts 1..8 with 10 likes each (9 posts total) + post 9 with 9 likes -> STILL NO badge
+    for (let j = 1; j < 10; j++) {
+      await ep4.like.create({ data: { userId: likers[j].id, resourceId: post0.id } });
+    }
+    for (let idx = 1; idx < 9; idx++) {
+      const p = await createTestPost(idx);
+      await ep4.like.createMany({
+        data: likers.map((l) => ({ userId: l.id, resourceId: p.id })),
+      });
+    }
+    const post9 = await createTestPost(9);
+    await ep4.like.createMany({
+      data: likers.slice(0, 9).map((l) => ({ userId: l.id, resourceId: post9.id })),
+    });
+    const beforeTenthPostHitsTen = await hasTopperBadge();
+    assert(
+      beforeTenthPostHitsTen.lbStatus === 200 && beforeTenthPostHitsTen.profStatus === 200 && !beforeTenthPostHitsTen.lbHas && !beforeTenthPostHitsTen.profHas,
+      'User with 9 posts at 10+ likes and 10th post at 9 likes does NOT receive Peer Verified Topper yet'
+    );
+
+    // Case C: Add 10th like on 10th post -> Badge UNLOCKED on both leaderboard and profile!
+    await ep4.like.create({ data: { userId: likers[9].id, resourceId: post9.id } });
+    await ep4.$disconnect();
+    const afterTenPosts = await hasTopperBadge();
+    assert(
+      afterTenPosts.lbStatus === 200 && afterTenPosts.profStatus === 200 && afterTenPosts.lbHas && afterTenPosts.profHas,
+      'User with 10 approved posts having 10+ likes each unlocks Peer Verified Topper on leaderboard & profile'
+    );
+
     console.log('\n--- ALL TEST SUITES COMPLETED ---');
     if (failures === 0) {
       console.log('SUCCESS: All automated end-to-end tests for moderation and email verification passed cleanly with 0 failures!');

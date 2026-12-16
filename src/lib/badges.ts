@@ -4,6 +4,8 @@
  */
 
 export const HELPFUL_VOTES_REQUIRED = 5;
+export const PEER_VERIFIED_TOPPER_MIN_POSTS = 10;
+export const PEER_VERIFIED_TOPPER_MIN_LIKES_PER_POST = 10;
 
 export interface StudentStats {
   uploadsCount: number;
@@ -11,6 +13,7 @@ export interface StudentStats {
   scienceUploads: number;
   downloadsCount: number;
   likesCount: number;
+  postsWithTenPlusLikes?: number;
   commentsCount: number;
   helpfulCount?: number;
 }
@@ -66,13 +69,13 @@ export function computeStudentBadges(userStats: StudentStats): StudentBadge[] {
     });
   }
 
-  if (userStats.likesCount >= 2) {
+  if ((userStats.postsWithTenPlusLikes || 0) >= PEER_VERIFIED_TOPPER_MIN_POSTS) {
     badges.push({
       id: "peer_verified_topper",
       label: "Peer Verified Topper",
       icon: "🎯",
-      desc: "Received multiple peer endorsements and upvotes",
-      color: "bg-purple-100 text-purple-900 border-purple-300",
+      desc: "Authored 10+ study posts with 10+ likes each",
+      color: "bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-500/20 dark:text-purple-300 dark:border-purple-500/40",
     });
   }
 
